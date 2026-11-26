@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "vscode-icons-team.vscode-icons",
+    "eamodio.gitlens",
+    "davidanson.vscode-markdownlint",
+    "redhat.vscode-yaml",
+    "tamasfe.even-better-toml",
+    "timonwong.shellcheck",
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "ms-python.debugpy",
+    "ms-python.vscode-python-envs",
+    "ms-vscode.powershell",
+    "anthropic.claude-code"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "formatting": ["esbenp.prettier-vscode"],
+  "python-autopep8": ["ms-python.autopep8"],
+  "go": ["golang.go"],
+  "svelte": ["svelte.svelte-vscode"],
+  "flutter": ["dart-code.dart-code", "dart-code.flutter"],
+  "java": ["vscjava.vscode-java-pack", "redhat.java", "vscjava.vscode-java-debug", "vscjava.vscode-java-test", "vscjava.vscode-maven", "vscjava.vscode-gradle", "vscjava.vscode-java-dependency"],
+  "kotlin": ["mathiasfrohlich.kotlin"],
+  "dotnet": ["ms-dotnettools.csharp", "ms-dotnettools.vscode-dotnet-runtime"],
+  "dotnet-devkit": ["ms-dotnettools.csdevkit"],
+  "godot": ["geequlim.godot-tools"],
+  "godot-csharp-legacy": ["neikeq.godot-csharp-vscode", "ms-vscode.mono-debug", "ms-dotnettools.csharp", "ms-dotnettools.vscode-dotnet-runtime"],
+  "wsl": ["ms-vscode-remote.remote-wsl"],
+  "devcontainers": ["ms-vscode-remote.remote-containers"],
+  "containers-ui": ["ms-azuretools.vscode-containers"],
+  "github-actions": ["github.vscode-github-actions"],
+  "spelling": ["streetsidesoftware.code-spell-checker"],
+  "sqlite-ui": ["yy0931.vscode-sqlite3-editor"],
+  "strudel": ["cmillsdev.strudelvs"],
+  "lottie": ["regchiu.vscode-lottie-preview"],
+  "docx": ["shahilkumar.docxreader"],
+  "inline-diagnostics": ["usernamehw.errorlens"]
+}

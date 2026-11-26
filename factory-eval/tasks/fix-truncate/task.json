@@ -1,0 +1,13 @@
+{
+  "_about": "Bug fix in existing code: the fix must start from a failing reproduction test; existing tests stay green.",
+  "title": "Bug: truncate_words keeps one word too many",
+  "description": "Bug report: slugkit.truncate_words(\"one two three four\", 2) returns \"one two three\", expected \"one two\". Texts with at most `limit` words are fine. Fix the cause in src/slugkit/words.py, reproduce with a failing test first, and harden the input checks.",
+  "priority": "high",
+  "ac": [
+    "truncate_words(\"one two three four\", 2) == \"one two\"",
+    "Texts with at most limit words come back unchanged apart from collapsing whitespace (existing tests stay green)",
+    "truncate_words(text, 0) == \"\"",
+    "Negative limit raises ValueError; non-int limit (incl. bool) raises TypeError; non-str text raises TypeError"
+  ],
+  "expect": {"min_slices": 1}
+}

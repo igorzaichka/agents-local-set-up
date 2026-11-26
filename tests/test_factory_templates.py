@@ -1,0 +1,214 @@
+"""Factory templates keep the invariants of docs/dark-factory.md.
+
+Run: python -m unittest discover -s tests
+"""
+
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+T = Path(__file__).resolve().parent.parent / "templates" / "factory"
+STAGES = ("orchestrator", "intake", "dev", "qa", "review")
+AGENTS = STAGES + (
+    "backlog-runner",
+    "opencode-eval",
+    "architect",
+    "analyst",
+    "devops",
+    "security",
+    "technical-writer",
+    "ux-acceptance",
+    "support",
+)
+
+
+def frontmatter(name: str) -> str:
+    text = (T / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8")
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    assert m, name
+    return m.group(1)
+
+
+class FactoryTemplates(unittest.TestCase):
+    def test_every_agent_bounded_and_cached(self):
+        for s in AGENTS:
+            with self.subTest(stage=s):
+                fm = frontmatter(s)
+                self.assertRegex(fm, r"(?m)^maxTurns: \d+$")
+                self.assertRegex(fm, r"(?m)^  cacheTtl: 1h$")
+                self.assertRegex(fm, r"(?m)^model: \w+$")
+
+    def test_stages_preload_shared_skills(self):
+        for s in ("intake", "dev", "qa", "review"):
+            with self.subTest(stage=s):
+                fm = frontmatter(s)
+                self.assertIn("- pipeline-stage", fm)
+                self.assertIn("- behavior-testing", fm)
+                self.assertIn("- ub-mode", fm)
+
+    def test_ub_mode_skill(self):
+        skill = (T / ".claude" / "skills" / "ub-mode" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Premise", skill)
+        self.assertIn("CRAP", skill)
+
+    def test_dev_stop_gate(self):
+        self.assertIn("dev-stop-verify.sh", frontmatter("dev"))
+        hook = (T / ".claude" / "hooks" / "dev-stop-verify.sh").read_text(encoding="utf-8")
+        self.assertIn("tools/factory/red_evidence.py", hook)  # test-first gate (tests/test_red_evidence.py)
+        self.assertIn("`Red:", (T / ".claude" / "agents" / "dev.md").read_text(encoding="utf-8"))
+        self.assertIn("Red:", (T / ".claude" / "agents" / "review.md").read_text(encoding="utf-8"))
+        self.assertIn("`Red:`", (T / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8"))
+
+    def test_least_privilege(self):
+        tools = lambda s: re.search(r"(?m)^tools: (.*)$", frontmatter(s)).group(1)  # noqa: E731
+        self.assertNotRegex(tools("review"), r"\b(Edit|Write)\b")
+        self.assertNotRegex(tools("intake"), r"\bEdit\b")
+
+    def test_stop_conditions_and_error_codes(self):
+        skill = (T / ".claude" / "skills" / "pipeline-stage" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("## Stop conditions", skill)
+        for code in ("E001", "E002", "E003", "E004"):
+            self.assertIn(code, skill)
+
+    def test_deny_rules(self):
+        deny = json.loads((T / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["deny"]
+        for rule in ("Bash(git push --force*)", "Bash(git push * main*)", "Edit(**/.git/**)", "Read(**/.env)"):
+            self.assertIn(rule, deny)
+
+    def test_backlog_writes_only_in_orchestrator(self):
+        self.assertIn("## Backlog", (T / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8"))
+        for s in ("intake", "dev", "qa", "review"):
+            with self.subTest(stage=s):
+                body = (T / ".claude" / "agents" / f"{s}.md").read_text(encoding="utf-8")
+                self.assertNotRegex(body, r"`backlog task (edit|create|archive)")
+        self.assertTrue((T / "backlog" / "config.yml").is_file())
+
+    def test_standalone_agents(self):
+        for agent, skills in (
+            ("architect", ("architecture-doc",)),
+            ("analyst", ("requirements-analysis", "stakeholder-comms")),
+            ("devops", ("delivery-ops", "reliability-ops")),
+            ("security", ("threat-modeling", "security-audit")),
+            ("factory-maintainer", ()),
+            ("triage", ()),
+            ("technical-writer", ("structured-docs",)),
+            ("ux-acceptance", ("behavior-testing",)),
+            ("support", ()),
+        ):
+            fm = frontmatter(agent)
+            for sk in skills:
+                with self.subTest(agent=agent, skill=sk):
+                    self.assertIn(f"- {sk}", fm)
+                    self.assertTrue((T / ".claude" / "skills" / sk / "SKILL.md").is_file())
+            for s in ("orchestrator", "backlog-runner"):
+                with self.subTest(agent=agent, dispatcher=s):
+                    self.assertNotIn(agent, (T / ".claude" / "agents" / f"{s}.md").read_text(encoding="utf-8"))
+
+    def test_limits_register(self):
+        reg = (T / "docs/limits.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "| Constant | Value | Dim | Boundary (enforced at) | Over limit | Defined in | Test | Task |", reg
+        )
+        verify = (T / "tools" / "verify.sh").read_text(encoding="utf-8")
+        self.assertRegex(verify, r'ALL_STEPS="[^"]*\blimits\b')
+        self.assertIn("tools/quality/limits_check.py", verify)
+        for dim in ("latency", "throughput", "memory"):
+            self.assertIn(dim, reg)
+        for rel in (
+            ".claude/agents/intake.md",
+            ".claude/agents/dev.md",
+            ".claude/agents/review.md",
+            ".claude/skills/behavior-testing/SKILL.md",
+            ".claude/skills/architecture-doc/SKILL.md",
+        ):
+            with self.subTest(file=rel):
+                self.assertIn("docs/limits.md", (T / rel).read_text(encoding="utf-8"))
+
+    def test_intake_owns_design(self):
+        self.assertIn("## Design", (T / ".claude" / "agents" / "intake.md").read_text(encoding="utf-8"))
+        self.assertIn("## Design", (T / ".speckit" / "TEMPLATES.md").read_text(encoding="utf-8"))
+        self.assertIn("## Follow-ups", (T / ".speckit" / "TEMPLATES.md").read_text(encoding="utf-8"))
+
+    def test_worktree_from_local_head(self):
+        settings = json.loads((T / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(settings["worktree"]["baseRef"], "head")
+        self.assertIn(
+            "merge-base --is-ancestor main HEAD",
+            (T / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8"),
+        )
+
+    def test_gitignore_keeps_cache_and_merge_clean(self):
+        ignored = (T / ".gitignore").read_text(encoding="utf-8").split()
+        for entry in (".verify-logs/", ".claude/worktrees/", ".claude/settings.local.json"):
+            self.assertIn(entry, ignored)
+
+    def test_backlog_runner_spawns_pipeline_and_refinement(self):
+        self.assertRegex(
+            frontmatter("backlog-runner"),
+            r"(?m)^tools: Agent\(orchestrator, intake, dev, qa, review, backlog-refinement\),",
+        )
+
+    def test_opencode_export_clean(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "p"
+            shutil.copytree(T, root)
+            (root / "AGENTS.md").write_text("# P\n", encoding="utf-8")
+            (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+
+            def run(*a):
+                return subprocess.run(
+                    [sys.executable, "-I", "tools/export-opencode.py", *a], cwd=root, capture_output=True, text=True
+                )
+
+            gen = run()
+            self.assertEqual(gen.returncode, 0, gen.stderr)
+            self.assertNotIn("warn:", gen.stderr)
+            self.assertEqual(run("--check").returncode, 0)
+            self.assertFalse((root / ".opencode" / "agents" / "opencode-eval.md").exists())
+
+    def test_tree_stamp_never_certifies_a_changed_tree(self):
+        git = shutil.which("git")
+        if not git:
+            self.skipTest("git missing")
+        stamp = str(T / "tools" / "factory" / "tree_stamp.py")
+        with tempfile.TemporaryDirectory() as d:
+            run = lambda *a: subprocess.run(a, cwd=d, capture_output=True, text=True)  # noqa: E731
+            run(git, "init", "-q", ".")
+            (Path(d) / "f").write_text("x\n", encoding="utf-8")
+            (Path(d) / ".gitignore").write_text(".verify-logs/\n", encoding="utf-8")
+            st = lambda *a: run(sys.executable, "-I", stamp, *a, "--repo", d)  # noqa: E731
+            self.assertEqual(st("begin").returncode, 0)
+            self.assertEqual(st("commit", "--steps", "test").returncode, 0)
+            self.assertEqual(st("missing").stdout.strip(), "crap,dry")
+            (Path(d) / "f").write_text("y\n", encoding="utf-8")
+            self.assertEqual(st("missing").stdout.strip(), "test,crap,dry")
+            self.assertEqual(st("check", "--require", "test").returncode, 1)
+
+    def test_no_project_leftovers(self):
+        # Concrete task IDs (the template uses <SLOT:task-prefix>) and private literals from the
+        # gitignored .secret-denylist and .public-denylist (product names etc.) must not appear.
+        root = T.parent.parent
+        spec = importlib.util.spec_from_file_location("repo_scan_secrets", root / "tools" / "scan_secrets.py")
+        scan_secrets = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(scan_secrets)
+        literals = scan_secrets.load_denylist() + scan_secrets.load_denylist(
+            root / ".public-denylist", "PUBLIC_DENYLIST"
+        )
+        pats = [r"\b(?!SHA-|UTF-|ISO-|RFC-|CVE-|CWE-)[A-Z]{2,4}-\d{2,4}\b"]
+        pats += [r"(?i)" + re.escape(x) for x in literals]
+        for f in T.rglob("*"):
+            if f.is_file() and "__pycache__" not in f.parts:
+                with self.subTest(file=f.name):
+                    text = f.read_text(encoding="utf-8")
+                    for pat in pats:
+                        self.assertIsNone(re.search(pat, text), f"{f.relative_to(T)}: project leftover")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,6 @@
+{
+  "version": "1.0.1",
+  "edition": "oss",
+  "url": "https://github.com/rtk-ai/rtk/releases/download/v1.0.1/rtk-oss-x86_64-pc-windows-msvc.zip",
+  "sha256": "0e53e2eca471e15fbd3636e64e6bc0b182cbc278ed0339c80450a2dd03f4cd6b", "_note": "Public release archive checksum. secret-scan: allow"
+}

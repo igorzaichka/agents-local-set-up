@@ -1,0 +1,133 @@
+{
+  "subagentPromptCacheTtl": "1h",
+  "permissions": {
+    "blockWritesOutsideWorkingDirectories": true,
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * main*)",
+      "Bash(git push *:main*)",
+      "Bash(git push *+main*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -fd*)",
+      "Bash(rtk git push --force*)",
+      "Bash(rtk git push -f*)",
+      "Bash(rtk git push * main*)",
+      "Bash(rtk git push *:main*)",
+      "Bash(rtk git push *+main*)",
+      "Bash(rtk git reset --hard*)",
+      "Bash(rtk git clean -fd*)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push -f*)",
+      "PowerShell(git push * main*)",
+      "PowerShell(git push *:main*)",
+      "PowerShell(git push *+main*)",
+      "PowerShell(git reset --hard*)",
+      "PowerShell(git clean -fd*)",
+      "PowerShell(git -C * push*)",
+      "Bash(rm -rf /)",
+      "Bash(rm -rf ~)",
+      "Bash(rm -rf .)",
+      "PowerShell(rm -rf /)",
+      "PowerShell(rm -rf ~)",
+      "PowerShell(rm -rf .)",
+      "PowerShell(Remove-Item -Recurse -Force /*)",
+      "PowerShell(Remove-Item -Recurse -Force ~*)",
+      "Edit(**/.git/**)",
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.prod)",
+      "Read(**/.env.prod.*)",
+      "Read(**/.env.production)",
+      "Read(**/.env.production.*)",
+      "Read(**/*.pem)",
+      "Read(.secrets/**)",
+      "Read(**/*.p12)",
+      "Read(**/*.pfx)",
+      "Bash(git -C *..*)",
+      "Bash(rtk git -C *..*)",
+      "Bash(git -C * push*)",
+      "Bash(rtk git -C * push*)"
+    ],
+    "allow": [
+      "Bash(tools/merge-worktree.sh *)",
+      "Bash(bash tools/merge-worktree.sh *)",
+      "Bash(tools/prune-worktrees.sh *)",
+      "Bash(bash tools/prune-worktrees.sh *)",
+      "Bash(tools/runner_merge.sh *)",
+      "Bash(bash tools/runner_merge.sh *)",
+      "Bash(git -C */.claude/worktrees/* status*)",
+      "Bash(rtk git -C */.claude/worktrees/* status*)",
+      "Bash(git -C */.claude/worktrees/* log*)",
+      "Bash(rtk git -C */.claude/worktrees/* log*)",
+      "Bash(git -C */.claude/worktrees/* diff*)",
+      "Bash(rtk git -C */.claude/worktrees/* diff*)",
+      "Bash(git -C */.claude/worktrees/* merge-base *)",
+      "Bash(rtk git -C */.claude/worktrees/* merge-base *)",
+      "Bash(git -C */.claude/worktrees/* rev-parse *)",
+      "Bash(rtk git -C */.claude/worktrees/* rev-parse *)",
+      "Bash(git -C */.claude/worktrees/* add *)",
+      "Bash(rtk git -C */.claude/worktrees/* add *)",
+      "Bash(git -C */.claude/worktrees/* commit *)",
+      "Bash(rtk git -C */.claude/worktrees/* commit *)",
+      "Bash(git -C */.claude/worktrees/* merge main*)",
+      "Bash(rtk git -C */.claude/worktrees/* merge main*)"
+    ]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" = \"true\" ] && echo \"TERSE ULTRA (hard rule): <=5 lines, fragments, no articles/filler/preamble/recap/offers. Answer first. Verbose only for the security-warning sentence itself, then back to terse.\" || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.sh\" pre",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/format-code.sh\"",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Write|Edit|Read|WebFetch|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.sh\" post",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "worktree": {
+    "baseRef": "head"
+  },
+  "outputStyle": "conversation-terse"
+}

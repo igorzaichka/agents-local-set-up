@@ -1,0 +1,1 @@
+- Findings go only to `<path>/.speckit/<slug>/findings.md`. Inspect the code the spec names before claiming something is missing.

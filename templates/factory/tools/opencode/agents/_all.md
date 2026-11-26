@@ -1,0 +1,6 @@
+- No worktree-switching tool exists here. Worktree path comes in the prompt (or from step 0): prefix every shell command with `cd <path> &&` (or `git -C <path>`), use absolute paths under `<path>` for every file tool. Never read or write under the main checkout (repo root without `.claude/worktrees/`).
+- Never invent requirements, files or results. Missing input (task text, path, spec) → stop with `[E004] <what is missing>`.
+- Every claim in a report (PASS, written, Done) must come from a command you ran in this session; quote the result line.
+- Stage artifacts only under `<path>/.speckit/<slug>/`; never at repo root.
+- No scratch files. Bash is Git Bash: forward-slash paths only (`D:/...`, never `C:\...`; backslashes are eaten and create junk files in cwd).
+- Product decisions: check `GOAL.md` anti-goals and decision test; violation → `[E004] GOAL.md: <rule>`.

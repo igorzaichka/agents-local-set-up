@@ -1,0 +1,104 @@
+"""RTK PreToolUse wrapper.
+
+1. Subagent Bash commands that mention git pass through unrewritten: Claude Code refuses `rtk git ...`
+   inside worktree-isolated subagents (target cannot be shown to be the worktree).
+2. Auto mode denies a call whose input a hook rewrote after the classifier reviewed it. For plain
+   read-only commands (single command or pipes into output filters, no redirects/chaining/substitution)
+   the wrapper adds permissionDecision=allow to the RTK rewrite, so those calls skip the classifier.
+   Everything else (not read-only) is not rewritten at all: no output. Deny rules still apply.
+"""
+
+import json
+import re
+import shlex
+import subprocess
+import sys
+
+READ_ONLY = {
+    "pytest",
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "grep",
+    "rg",
+    "find",
+    "diff",
+    "tree",
+    "stat",
+    "pwd",
+    "which",
+    "cd",
+    "echo",
+}
+GIT_READ = {"status", "log", "diff", "show", "rev-parse", "ls-files", "blame"}
+FILTERS = {"head", "tail", "wc", "grep", "cat", "sort", "uniq", "cut"}
+BAD = re.compile(r"[;&`<>]|\$\(|\|\||\bfind\b.*(-exec|-delete)")
+
+
+def read_only_segment(seg: str) -> bool:
+    try:
+        words = shlex.split(seg)
+    except ValueError:
+        return False
+    if words and words[0] == "rtk":
+        words = words[1:]
+    if not words:
+        return False
+    if words[0] == "git":
+        rest = [w for w in words[1:] if not w.startswith("-")]
+        if rest[:2] == ["worktree", "list"]:
+            return True
+        return bool(rest) and rest[0] in GIT_READ
+    return words[0] in READ_ONLY
+
+
+def read_only_command(cmd: str) -> bool:
+    """Chains (`;`, `&&`, `||`) are fine when every part is itself a read-only pipeline."""
+    if re.search(r"[`<>]|\$\(|\n|(?<![&|])&(?![&])", cmd):
+        return False
+    parts = [p for p in re.split(r"&&|\|\||;", cmd) if p.strip()]
+    return bool(parts) and all(read_only_pipeline(p) for p in parts)
+
+
+def read_only_pipeline(cmd: str) -> bool:
+    if BAD.search(cmd.replace("|", " ")):
+        return False
+    segs = [s.strip() for s in cmd.split("|")]
+    if not read_only_segment(segs[0]):
+        return False
+    for s in segs[1:]:
+        try:
+            w = shlex.split(s)
+        except ValueError:
+            return False
+        if not w or w[0] not in FILTERS:
+            return False
+    return True
+
+
+raw = sys.stdin.buffer.read()
+try:
+    payload = json.loads(raw)
+except ValueError:
+    payload = {}
+cmd = str((payload.get("tool_input") or {}).get("command", ""))
+if payload.get("agent_id") and re.search(r"(?<![\w.-])git(?![\w-])", cmd):
+    sys.exit(0)  # no output = no rewrite
+if not read_only_command(cmd):
+    sys.exit(0)  # no output = no rewrite (auto mode would deny a rewritten non-read-only call)
+res = subprocess.run(["rtk", "hook", "claude"], input=raw, capture_output=True)
+out = res.stdout
+if res.returncode == 0 and out.strip():
+    try:
+        data = json.loads(out)
+        hso = data.get("hookSpecificOutput", {})
+        if "updatedInput" in hso and "permissionDecision" not in hso:
+            hso["permissionDecision"] = "allow"
+            out = json.dumps(data).encode()
+    except ValueError:
+        pass
+sys.stdout.buffer.write(out)
+sys.stderr.buffer.write(res.stderr)
+sys.exit(res.returncode)

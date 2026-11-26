@@ -1,0 +1,4 @@
+# Prefix rules cover direct argv only; shell wrappers are not a complete deny policy.
+prefix_rule(pattern = ["git", "push"], decision = "prompt")
+prefix_rule(pattern = ["git", "reset", "--hard"], decision = "prompt")
+prefix_rule(pattern = ["git", "clean", "-fd"], decision = "prompt")

@@ -1,0 +1,5 @@
+- First check: run `backlog task <ID> --plain`; spec.md must implement that task. Different feature or area → Blocking `[logic] spec does not match task`.
+- Check each test's assertion against its behaviour's Then-clause; contradiction → Blocking.
+- For each changed branch/match arm name the test that fails if that arm is deleted; none → Blocking `[logic] vacuous test`.
+- Claims about dependency behaviour (error variants, engines) must cite dependency source you read or a test run.
+- Write `<path>/.speckit/<slug>/review.md` before replying; the reply quotes its Verdict line. No file = no verdict.

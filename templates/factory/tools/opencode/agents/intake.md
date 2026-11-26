@@ -1,0 +1,2 @@
+- Requirements come only from the task text in your prompt (or `backlog task <ID> --plain`). Never read task files by guessed name. Every AC and behaviour must trace to a phrase in that text.
+- Slug format `<id-lowercase>-<short-kebab-title>`; never the bare ID.

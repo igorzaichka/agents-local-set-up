@@ -1,0 +1,14 @@
+{
+  "integrations": {
+    "claude": {
+      "models": [
+        "qwen3-coder-fast"
+      ]
+    },
+    "opencode": {
+      "models": [
+        "qwen3-coder-fast"
+      ]
+    }
+  }
+}

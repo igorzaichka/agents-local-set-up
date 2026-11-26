@@ -1,0 +1,14 @@
+{
+  "_about": "Two-slice feature on existing code: the design names the slices, so the pipeline must run S1 and S2 in order, each reviewed.",
+  "title": "Batch API and CLI for slugify",
+  "description": "Build on slugkit.slugify (src/slugkit/slug.py). Complexity: medium (two slices; a CLI with stdin parsing and exit codes), so qa hardens each slice. Slices (deliver in this order, one slice each): S1 -- slugkit.slugify_many(texts, max_length=60) -> list[str] in src/slugkit/batch.py: at most MAX_BATCH_SIZE = 1000 texts (registered limit, ValueError above); a bad item raises the same error type as slugify with its index in the message ('item 3: ...'). S2 -- CLI `python -m slugkit [--max-length N]` in src/slugkit/__main__.py: reads stdin lines, prints one slug per line via slugify_many; blank lines are skipped; a bad line prints 'line <n>: <error>' to stderr and exits 2 with nothing on stdout.",
+  "priority": "medium",
+  "ac": [
+    "slugify_many([\"Hello, World!\", \"Crème brûlée\"]) == [\"hello-world\", \"creme-brulee\"]",
+    "slugify_many with MAX_BATCH_SIZE + 1 items raises ValueError; MAX_BATCH_SIZE items are accepted",
+    "slugify_many([\"ok\", \"!!!\"]) raises ValueError whose message starts with 'item 1:'",
+    "`python -m slugkit --max-length 5` turns stdin lines into slugs on stdout, skipping blank lines",
+    "A bad stdin line makes the CLI print 'line <n>: <error>' to stderr, nothing to stdout, and exit 2"
+  ],
+  "expect": {"min_slices": 2, "qa": true}
+}

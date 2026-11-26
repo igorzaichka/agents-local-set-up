@@ -1,0 +1,80 @@
+{
+  "tasks": {
+    "slugify": {
+      "runs": 2,
+      "revs": [
+        "5da7ba2-dirty"
+      ],
+      "checks": {
+        "in_worktree": 1.0,
+        "main_untouched": 1.0,
+        "no_error_codes": 1.0,
+        "review_approved": 1.0,
+        "run_completed": 1.0,
+        "stages_ran": 1.0,
+        "test_first": 1.0,
+        "verify_green": 1.0
+      },
+      "measures": {
+        "wall_min": 1.5,
+        "cost_usd": 0.445,
+        "orchestrator_turns": 11.0,
+        "review_cycles": 1.0,
+        "pipeline_tokens": 291536.0,
+        "first_pass_rate": 1.0
+      }
+    },
+    "batch-cli": {
+      "runs": 2,
+      "revs": [
+        "5da7ba2-dirty"
+      ],
+      "checks": {
+        "in_worktree": 1.0,
+        "main_untouched": 1.0,
+        "no_error_codes": 1.0,
+        "qa_when_required": 1.0,
+        "review_approved": 1.0,
+        "run_completed": 1.0,
+        "slices_expected": 1.0,
+        "stages_ran": 1.0,
+        "test_first": 1.0,
+        "verify_green": 1.0
+      },
+      "measures": {
+        "wall_min": 3.8,
+        "cost_usd": 1.12,
+        "orchestrator_turns": 22.0,
+        "review_cycles": 2.0,
+        "pipeline_tokens": 925474.0,
+        "first_pass_rate": 1.0
+      }
+    },
+    "fix-truncate": {
+      "runs": 2,
+      "revs": [
+        "5da7ba2-dirty"
+      ],
+      "checks": {
+        "in_worktree": 1.0,
+        "main_untouched": 1.0,
+        "no_error_codes": 1.0,
+        "qa_when_required": 1.0,
+        "review_approved": 1.0,
+        "run_completed": 1.0,
+        "slices_expected": 1.0,
+        "stages_ran": 1.0,
+        "test_first": 1.0,
+        "verify_green": 1.0
+      },
+      "measures": {
+        "wall_min": 1.65,
+        "cost_usd": 0.585,
+        "orchestrator_turns": 11.5,
+        "review_cycles": 1.0,
+        "pipeline_tokens": 284216.5,
+        "first_pass_rate": 1.0
+      }
+    }
+  }
+}

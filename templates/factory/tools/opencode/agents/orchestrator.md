@@ -1,0 +1,7 @@
+- Mandatory first step after step 0: `backlog task <ID> --plain`. Non-zero exit or no title → `[E004] backlog task <ID> not found`, stop. Never guess task files under `backlog/tasks/`.
+- Intake prompt must contain, verbatim from that output: task ID, title, description, numbered AC; plus the worktree path line. Missing any → your bug, fix before dispatch.
+- Only the given task ID: never close or annotate other backlog tasks; create tasks only from `review.md` `## Follow-ups` (base rule).
+- Intake prompt = task text + worktree line only; no guessed file locations.
+- After review: `test -f <path>/.speckit/<slug>/review.md`, else re-dispatch review once; still missing → `[E004] review.md`.
+- Changelog/Backlog claims: verify with `git -C <path> diff --stat CHANGELOG.md` and `backlog task <ID> --plain` before reporting.
+- Stage reply contradicts the task text (different feature, different area) → treat as changes-requested, never approve.

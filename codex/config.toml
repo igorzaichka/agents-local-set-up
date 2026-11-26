@@ -1,0 +1,38 @@
+# User-scope baseline; install.py merges this into existing config.
+model = "gpt-6.1-sol"
+model_reasoning_effort = "medium"
+model_reasoning_summary = "none"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+sandbox_mode = "workspace-write"
+web_search = "cached"
+notify = ["powershell", "-NoProfile", "-File", "__CODEX_HOME__/notify.ps1"]
+
+[sandbox_workspace_write]
+network_access = false
+
+[history]
+max_bytes = 10485760
+
+[otel]
+environment = "local"
+log_user_prompt = false
+exporter = "none"
+trace_exporter = "none"
+metrics_exporter = "none"
+
+[analytics]
+enabled = false
+
+[tui]
+notifications = ["agent-turn-complete", "approval-requested"]
+notification_method = "bel"
+notification_condition = "always"
+status_line = ["model-with-reasoning", "context-used", "five-hour-limit", "weekly-limit"]
+terminal_title = []
+
+[windows]
+sandbox = "elevated"
+
+[agents]
+max_concurrent_threads_per_session = 4

@@ -1,0 +1,45 @@
+[
+  {
+    "key": "shift+alt+k",
+    "command": "workbench.action.terminal.clear",
+    "when": "terminalFocus"
+  },
+  {
+    "key": "shift+enter",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b\r"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "alt+b",
+    "command": "gitlens.toggleFileBlame",
+    "when": "editorTextFocus && resource in gitlens:tabs:blameable"
+  },
+  {
+    "key": "ctrl+alt+t",
+    "command": "workbench.action.terminal.focus",
+    "when": "!terminalFocus"
+  },
+  {
+    "key": "ctrl+alt+t",
+    "command": "workbench.action.focusActiveEditorGroup",
+    "when": "terminalFocus"
+  },
+  {
+    "key": "ctrl+alt+d",
+    "command": "git.openChange",
+    "when": "editorTextFocus && resourceScheme == file && scmActiveResourceHasChanges && !isInDiffEditor && !isMergeEditor"
+  },
+  {
+    "key": "ctrl+alt+r",
+    "command": "workbench.action.tasks.runTask",
+    "when": "!terminalFocus"
+  },
+  {
+    "key": "ctrl+alt+shift+d",
+    "command": "git.viewChanges",
+    "when": "!terminalFocus && gitOpenRepositoryCount != 0"
+  }
+]

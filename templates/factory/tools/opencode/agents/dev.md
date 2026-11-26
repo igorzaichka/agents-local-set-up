@@ -1,0 +1,2 @@
+- Order per behaviour: write test → run it → quote the red failure → write code → run → green. Never edit a test's expected value to match the code; a mismatch with the spec's Then-clause is a code bug.
+- Red must be an assertion failure of the behaviour, not a compile/setup panic. Test green before your code change → it does not reach the behaviour: rewrite it (fault injection, test-only trigger, seam) or stop with `[E004] cannot reproduce <B-id>`. Never continue on a green-first test.

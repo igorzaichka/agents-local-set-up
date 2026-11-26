@@ -1,0 +1,3 @@
+# Gitignored local files Claude Code copies into every new worktree (gitignore syntax).
+# Worktrees are fresh checkouts: list what verify/tests need but git doesn't track.
+# <SLOT:local-files, e.g. .env.test, config/local.json>; never production secrets.

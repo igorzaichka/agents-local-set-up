@@ -1,0 +1,12 @@
+[project]
+name = "slugkit"
+version = "0.1.0"
+description = "Demo library for the dark-factory recording"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

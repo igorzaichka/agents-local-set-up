@@ -1,0 +1,22 @@
+{
+  "_doc": "OpenCode-only agent settings, read by tools/export-opencode.py. mode: primary = user-invocable, else subagent. model: provider/model id from ~/.config/opencode/opencode.json (omit = OpenCode default model). task: subagents this agent may dispatch (omit = all subagents). export: false = Claude-only agent, no OpenCode copy. Extra prompt rules: tools/opencode/agents/_all.md and <name>.md. See docs/opencode-export.md.",
+  "agents": {
+    "analyst": { "mode": "primary", "task": [] },
+    "triage": { "mode": "primary", "task": [] },
+    "devops": { "mode": "primary", "task": [] },
+    "security": { "mode": "primary", "task": [] },
+    "architect": { "mode": "primary", "task": [] },
+    "technical-writer": { "mode": "primary", "task": [] },
+    "ux-acceptance": { "mode": "primary", "task": [] },
+    "support": { "export": false },
+    "backlog-runner": { "mode": "primary", "task": ["orchestrator", "intake", "dev", "qa", "review", "backlog-refinement"] },
+    "backlog-refinement": { "task": [] },
+    "opencode-eval": { "export": false },
+    "factory-maintainer": { "export": false },
+    "orchestrator": { "mode": "primary", "task": ["intake", "dev", "qa", "review"] },
+    "intake": { "task": [] },
+    "dev": { "task": [] },
+    "qa": { "task": [] },
+    "review": { "task": [] }
+  }
+}

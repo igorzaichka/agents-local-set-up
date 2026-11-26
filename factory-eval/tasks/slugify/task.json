@@ -1,0 +1,13 @@
+{
+  "_about": "New feature with limits, misuse and failure cases. The demo task (recorded with --record).",
+  "title": "slugify: URL-safe slugs with a length limit",
+  "description": "Add slugkit.slugify(text, max_length=60) returning a lowercase ASCII slug for URLs. Accented letters are transliterated (é -> e), every run of non-alphanumerics becomes one '-', no leading/trailing '-'.",
+  "priority": "medium",
+  "ac": [
+    "slugify(\"Hello, World!\") == \"hello-world\"",
+    "slugify(\"Crème brûlée\") == \"creme-brulee\"",
+    "Result is at most max_length chars, cut at a '-' boundary when one exists; max_length is limited by a registered MAX_SLUG_LENGTH = 200",
+    "Non-str text raises TypeError; text with no alphanumerics raises ValueError; max_length < 1 raises ValueError"
+  ],
+  "expect": {"min_slices": 1}
+}

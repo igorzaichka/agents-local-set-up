@@ -1,0 +1,17 @@
+# Global ignore (~/.gitignore_global). Safety net for every repo.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.credentials.json
+.claude/settings.local.json
+CLAUDE.local.md
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,10 @@
+{
+  "orchestrator": {"model": "gpt-6-luna", "effort": "low"},
+  "intake": {"model": "gpt-6-astra", "effort": "medium"},
+  "dev": {"model": "gpt-6.1-sol", "effort": "high"},
+  "qa": {"model": "gpt-6.1-sol", "effort": "medium"},
+  "review": {"model": "gpt-6.1-sol", "effort": "medium"},
+  "backlog-runner": {"model": "gpt-6-astra", "effort": "medium"},
+  "opencode-eval": {"export": false},
+  "factory-maintainer": {"export": false}
+}

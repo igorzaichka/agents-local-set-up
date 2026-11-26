@@ -1,0 +1,103 @@
+# Tool versions come from uv.lock; tool configs live in pyproject.toml.
+# Setup: uv sync && uv run pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-private-key
+      - id: check-json
+      - id: check-yaml
+      - id: check-toml
+      - id: check-ast
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: \.(bat|cmd|ps1)$
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff lint
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types_or: [python, pyi]
+      - id: shellcheck
+        name: shellcheck
+        entry: uv run --frozen shellcheck
+        language: system
+        types: [shell]
+        # Unfilled <SLOT:...> placeholders are not valid shell until a project fills them.
+        exclude: ^templates/factory/tools/verify\.sh$
+      - id: markdown
+        name: markdown lint
+        entry: uv run --frozen pymarkdown scan
+        language: system
+        types: [markdown]
+      - id: md-links
+        name: markdown relative links and anchors
+        entry: uv run --frozen python tools/check_md_links.py
+        language: system
+        types: [markdown]
+      - id: codespell
+        name: codespell
+        entry: uv run --frozen codespell
+        language: system
+        types: [text]
+      - id: bandit
+        name: bandit security lint
+        entry: uv run --frozen bandit -c pyproject.toml -q
+        language: system
+        types: [python]
+        exclude: ^(tests|llama/tests)/
+      - id: schema-claude-settings
+        # Network fetch: run on demand, not per commit. Ignored keys = schema lag: accepted by the
+        # installed Claude Code (present in its binary), missing from schemastore as of 2026-11-26.
+        # Drop an --ignore once upstream lists the key.
+        stages: [manual]
+        name: Claude Code settings schema
+        entry: >-
+          uv run --frozen python tools/check_schema.py
+          --schema https://json.schemastore.org/claude-code-settings.json
+          --ignore permissions.denyInsteadOfPrompting
+          --ignore permissions.blockWritesOutsideWorkingDirectories
+          --ignore hooks.*[*].hooks[*].onFailure
+        language: system
+        files: (^|/)\.?claude/settings\.json$
+      - id: schema-opencode
+        # Network fetch: run on demand, not per commit. small_model is an enum of hosted models
+        # upstream, so any custom-provider model (local llama.cpp via Headroom) is rejected.
+        stages: [manual]
+        name: OpenCode config schema
+        entry: >-
+          uv run --frozen python tools/check_schema.py
+          --schema https://opencode.ai/config.json
+          --ignore small_model
+        language: system
+        files: ^opencode/opencode\.json$
+      - id: uv-lock
+        name: uv.lock consistency
+        entry: uv lock --check
+        language: system
+        files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: secret-scan
+        name: secret-scan (tokens, keys, personal info)
+        entry: uv run --frozen python tools/scan_secrets.py
+        language: system
+        # Include binary credential containers; the scanner checks filenames first.
+        types: [file]
+      - id: secret-scan-tests
+        name: secret-scan tests
+        entry: uv run --frozen python -m unittest discover -s tests
+        language: system
+        pass_filenames: false
+        files: ^(tools/|tests/|claude/guard/|claude/security/|\.pre-commit-config\.yaml$)

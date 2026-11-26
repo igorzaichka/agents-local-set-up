@@ -1,0 +1,59 @@
+# Dev tooling only: this repo ships docs and copied config, not a package.
+# Every quality-tool config lives here; .pre-commit-config.yaml only wires hooks.
+[project]
+name = "agents-local-set-up"
+version = "0.1.0"
+description = "Reference setup for local coding agents (Claude Code, Codex, OpenCode, llama.cpp)"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4,<5",
+    "ruff>=0.9,<1",
+    "pymarkdownlnt>=0.9.36,<1",
+    "shellcheck-py>=0.10,<1",
+    "tomlkit>=0.13,<1",  # codex/install.py
+    "codespell>=2.3,<3",
+    "bandit[toml]>=1.8,<2",
+    "check-jsonschema>=0.33,<1",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [".claude/worktrees"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "I", "UP", "SIM", "C90"]
+ignore = ["E203"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.isort]
+known-first-party = ["tools"]
+
+[tool.pymarkdown]
+extensions.front-matter.enabled = true
+plugins.md003.style = "atx"
+plugins.md011.enabled = false
+plugins.md013.enabled = false
+plugins.md024.siblings_only = true
+plugins.md029.style = "ordered"
+plugins.md033.enabled = false  # <placeholder> convention in prompts and templates
+plugins.md038.enabled = false  # intentional leading spaces in code spans (prompt text)
+plugins.md041.enabled = false
+plugins.md046.enabled = false  # indented and fenced blocks both used
+
+[tool.codespell]
+skip = "uv.lock,*.json,.git,.venv"
+check-hidden = true
+
+[tool.bandit]
+exclude_dirs = [".venv", "tests", "llama/tests"]
+# CLI tooling runs git/gh/uv by name with arg lists (no shell): expected here.
+skips = ["B404", "B603", "B607"]
