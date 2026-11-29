@@ -7,6 +7,8 @@ One host runs the model; OpenCode and other OpenAI-compatible clients use it thr
 > **Warning:** never bind llama-server to `0.0.0.0` and never set
 > `OLLAMA_HOST=0.0.0.0`. Neither has authentication; anyone on the network
 > could use the model.
+>
+> **Warning:** by default Headroom serves plain HTTP on `0.0.0.0:8787`, so the bearer token and prompts cross the LAN in cleartext. Use it on a trusted private network only; otherwise enable [TLS](#transport-security-tls).
 
 `<host-ip>` = the host's LAN IP (`ipconfig`); replace it everywhere below.
 

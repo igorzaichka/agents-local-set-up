@@ -4,8 +4,9 @@
 // Claude Code hook payload and piped to `python guard.py pre|post`.
 //   before: exit 2 -> throw (tool call blocked, the agent sees the message)
 //   after : exit 2 -> warning appended to the tool output
-// A project with its own tools/guard/guard.py ships its own plugin -> skipped here (no double check).
-// Not installed (no guard.py) -> allowed. Installed but python error/timeout -> 'before' blocks
+// Always runs, also in projects with their own guard plugin (both check): a repo-controlled skip
+// would let a cloned repo switch this one off. Not installed (no guard.py) -> allowed.
+// Installed but python error/timeout/crash -> 'before' blocks
 // (fail closed, like guard.py pre), 'after' ignores it.
 import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
@@ -33,7 +34,6 @@ const toPayload = (tool, args, directory, response) => {
 
 export const GlobalGuard = async ({ directory }) => {
   const root = directory ?? process.cwd()
-  if (existsSync(join(root, "tools", "guard", "guard.py"))) return {}
 
   const run = (phase, payload) => {
     try {
@@ -47,7 +47,8 @@ export const GlobalGuard = async ({ directory }) => {
       })
       // Spawn error (no python) or timeout -> status null: "before" blocks, "after" ignores it.
       if (r.error || r.status === null) return { code: 0, text: "", failed: true }
-      return { code: r.status, text: (r.stderr ?? "").trim() }
+      // Exit codes other than 0 (allow) / 2 (block) mean guard.py crashed.
+      return { code: r.status, text: (r.stderr ?? "").trim(), failed: r.status !== 0 && r.status !== 2 }
     } catch {
       return { code: 0, text: "", failed: true }
     }

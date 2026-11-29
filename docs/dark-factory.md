@@ -127,7 +127,7 @@ Each category covered or marked `none -- <why>`:
   - Pre (shell, write, edit) → block: G1 destructive commands, G2 push to main, G3 secrets in commands/writes, G4 pipe-to-shell / upload exfiltration, G5 destructive prod/DB statements, G6 writes outside workspace or into `.git/`.
   - Pre, stage-scoped (hook input `agent_type`) → block: G9 writes by read-only stages (review, intake) outside the artifact folder -- shell redirection, `tee`, in-place edits, `git checkout/restore`. Closes the "no Edit tool but has Bash" gap.
   - Post (shell, read, fetch, search) → warn: G7 secrets in output, G8 prompt-injection phrases in fetched/read content.
-  - Pre hook sets `onFailure: block` (harness ≥2.1.295): a guard that can't start or times out blocks the call; internal errors still fail open.
+  - Pre hook sets `onFailure: block` (harness ≥2.1.295): a guard that can't start or times out blocks the call; `guard.sh` also blocks on a `guard.py` crash (exit not 0/2) in pre; post still fails open.
   - Hook commands use `${CLAUDE_PROJECT_DIR}` absolute paths (a shell `cd` into a subdir otherwise breaks every tool call).
   - G9 ignores heredoc bodies before the redirect scan (`>` in markdown quotes, comparisons, generics is text); unquoted bodies with `$(`/backticks are still scanned, and lines after the terminator are still checked.
   - Audit each verdict (no payloads) to a JSONL log. New category = taxonomy entry + bad/good test case.
@@ -269,7 +269,7 @@ Run after any factory change.
 
 - Initial generalization.
 - Backlog.md task board (orchestrator-only writes, AC trace, follow-ups, state doc, archive), Design moved to intake, qa skipped for `small`, full suites only on the last slice, cheapest-model dev for `[style]` re-cycles, worktrees from local main + `ExitWorktree keep`, verify PASS cache, `backlog-runner` + `merge-worktree.sh`, `GOAL.md`, OpenCode overlay + `opencode-eval`.
-- Review fixes (`logs/REVIEW-2026-10-25.md`): template `.gitignore`, `merge-worktree.sh` targets the owning repo and requires main, backlog-runner `Agent(orchestrator)` + JSON paging, guard G9 + `onFailure: block`, I8 merge exception, invariants I22-I23. Skipped: dev `autoCompactWindow` (peak context 119k < 150k), `blockReadsOutsideWorkingDirectories` (review cites dependency sources outside the repo).
+- Fixes from a periodic setup review (local log, not published): template `.gitignore`, `merge-worktree.sh` targets the owning repo and requires main, backlog-runner `Agent(orchestrator)` + JSON paging, guard G9 + `onFailure: block`, I8 merge exception, invariants I22-I23. Skipped: dev `autoCompactWindow` (peak context 119k < 150k), `blockReadsOutsideWorkingDirectories` (review cites dependency sources outside the repo).
 - ub-mode skill preloaded by all stages (attack the premise, behaviour-not-implementation tests, no compiler silencing, data shape first), ratcheted quality gates `crap`/`dry` (in `all`) and `mutate` (opt-in) via `tools/quality/`, glossary, guard hook paths via `${CLAUDE_PROJECT_DIR}`, G9 ignores heredoc bodies, invariants I24-I25.
 
 ## Optional Codex export

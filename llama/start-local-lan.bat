@@ -75,6 +75,7 @@ set "FWSTATE=!errorlevel!"
 if "!FWSTATE!"=="0" (echo [ok] Firewall rule 'Headroom 8787 LAN' enabled: Private profile, listed device IPs only, port !LANPORT!) else if "!FWSTATE!"=="2" (echo [WARN] Firewall rule 'Headroom 8787 LAN' too broad - needs -Profile Private and explicit -RemoteAddress device IPs, see LAN.md step 4) else if "!FWSTATE!"=="3" (echo [WARN] Firewall rule 'Headroom 8787 LAN' does not open port !LANPORT! - see LAN.md step 4) else (echo [WARN] Firewall rule missing - run LAN.md step 4 in an admin PowerShell)
 for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1).IPv4Address.IPAddress"`) do set "LANIP=%%i"
 echo [ok] LAN endpoint: !LANSCHEME!://!LANIP!:!LANPORT!/v1  model %MODEL_ALIAS%  (auth: Bearer + value of HEADROOM_PROXY_TOKEN)
+if "!LANSCHEME!"=="http" echo [WARN] Plain HTTP: token and prompts cross the LAN in cleartext - trusted private network only, otherwise enable TLS ^(LAN.md "Transport security"^)
 
 set "EXITCODE=0"
 

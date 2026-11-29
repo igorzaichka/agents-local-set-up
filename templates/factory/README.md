@@ -59,7 +59,9 @@ Claude Code is the source of truth. OpenCode and Codex support is generated only
 Assumed at user scope (not copied): guard hook (`claude/hooks/guard.sh`, `onFailure: block`; G9 keeps review/intake writes inside `.speckit/`), Context
 hygiene rules (`claude/CLAUDE.md`, `opencode/AGENTS.md`), RTK. For a project-specific
 guard taxonomy, copy `claude/guard/` + `claude/security/` into `tools/` and add
-project hooks (the user-scope guard then skips that project).
+project hooks (the user-scope guard still runs, so the project gets both checks).
+
+**Warning:** `opencode-eval` runs `opencode run --auto`, which skips every permission prompt, and local models follow injected instructions easily (from task text, files, tool output). Run it only in a throwaway worktree or container, on a trusted backlog.
 
 ## Instantiate
 

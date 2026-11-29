@@ -2,9 +2,11 @@
 
 A test-first "dark factory" for AI-written features, plus the local tooling it runs on.
 
+**For:** developers who run coding agents on real repos and want test-first, independently reviewed agent output instead of plausible-looking diffs.
+
 **What I built:** a multi-agent pipeline (Claude Code subagents) that turns a backlog task into a reviewed, merge-ready branch; the guardrails around it (deterministic tool-call guard, secret scanner, permission deny rules); the evals and metrics that drive every change; and a local LLM stack for an 8 GB GPU.
 **What it shows:** agent orchestration and model tiering, test-first quality gates, measuring before optimizing (tokens, cache, review cycles), and an honest comparison of hosted and local models.
-**Proven on:** 3 private projects (Rust + Godot game, Rust/libSQL server + Flutter app, Godot C# game + .NET server), 290+ reviewed tasks run through the pipeline.
+**Proven on:** 3 private projects (Rust + Godot game, Rust/libSQL server + Flutter app, Godot C# game + .NET server), 290+ reviewed tasks run through the pipeline (133 of them with full review-cycle history, the basis of the numbers below).
 
 ## Results
 
@@ -55,11 +57,33 @@ Every tool call passes a PreToolUse guard (block) and a PostToolUse formatter an
 
 ## Quickstart
 
-In an existing git repo (Git Bash): copy `templates/factory/` in, fill the slots (`grep -rn "<SLOT:" .claude tools .speckit`), check `bash tools/verify.sh` exits 0, then run `claude "Use the orchestrator agent to run <TASK-ID>"`. Details and the optional OpenCode/Codex exports: [templates/factory/README.md](templates/factory/README.md#instantiate).
+Pick an entry point: the full [factory](templates/factory/README.md), the [guard only](claude/README.md#guard-user-scope), a [local LLM](llama/README.md) server, or [configs only](claude/README.md) (also [`codex/`](codex/), [`opencode/`](opencode/README.md)).
+
+Factory, in an existing git repo (Git Bash):
+
+1. Copy `templates/factory/` into the repo.
+2. Fill the slots: `grep -rn "<SLOT:" .claude tools .speckit`.
+3. Check that `bash tools/verify.sh` exits 0.
+4. Run `claude "Use the orchestrator agent to run <TASK-ID>"`.
+
+Details and the optional OpenCode/Codex exports: [templates/factory/README.md](templates/factory/README.md#instantiate).
 
 Requirements: Windows 11 (Bash via Git for Windows; most parts also run on Linux/macOS), [Claude Code](https://code.claude.com/docs), Python ≥ 3.11 with [uv](https://docs.astral.sh/uv/), [Backlog.md](https://github.com/MrLesk/Backlog.md). Optional: Docker, [RTK](https://github.com/rtk-ai/rtk), OpenCode 1.x, Codex CLI; for local models an NVIDIA GPU with 8 GB VRAM (tested on RTX 4060) + 32 GB RAM, llama.cpp CUDA build, Headroom 0.41 ([llama/README.md](llama/README.md)).
 
 Repo checks: `uv sync && uv run pre-commit run --all-files` (lint, format, secret scan, link check) and `uv run python -m unittest discover -s tests` (template invariants, guard, scanner, exporters, metrics).
+
+### Use parts standalone
+
+- Guard: copy [`claude/guard/`](claude/guard/) to `~/.claude/guard/` and [`claude/hooks/guard.sh`](claude/hooks/guard.sh) to `~/.claude/hooks/`, then add the `PreToolUse` / `PostToolUse` entries for `guard.sh pre|post` from [`claude/settings.json`](claude/settings.json) to your own settings (described in [claude/README.md](claude/README.md#guard-user-scope)).
+- Secret scanner: copy [`claude/security/`](claude/security/) (`scan_secrets.py`, `secret-rules.json`) to `~/.claude/security/`, or wire [`tools/scan_secrets.py`](tools/scan_secrets.py) as a pre-commit hook in any repo (see this repo's `.pre-commit-config.yaml`).
+
+## Safety
+
+- Review every config and hook before copying it; they are written for one developer's machine.
+- Try the factory on a throwaway repo first; agents run unattended ([`claude/settings.json`](claude/settings.json) sets `defaultMode: auto`) and make commits in a worktree.
+- The guard is regex-based defense in depth against agent mistakes, not a sandbox; the boundaries are permission deny rules, the auto-mode classifier and OS sandboxes.
+- Copying the user-scope `settings.json` replaces your own; merge the keys you want instead.
+- Local model servers on the LAN: trusted private network only, TLS otherwise; see [llama/LAN.md](llama/LAN.md).
 
 ## Efficiency setup
 
@@ -79,7 +103,7 @@ The personal configuration behind the results above, measured rather than assume
 
 | Tool | Role | Model |
 |---|---|---|
-| Claude Code | Primary agent | Anthropic hosted (Opus default, Sonnet for pipeline stages) |
+| Claude Code | Primary agent | Anthropic hosted (Sonnet default, Opus for high-priority intake and large reviews) |
 | OpenCode | Open-source agent, local/offline | Qwen3.6-35B-A3B on llama.cpp via Headroom |
 | Codex CLI | Supporting agent | profiles in [`codex/`](codex/) |
 | llama.cpp / Ollama | Local model server / fallback runtime | Qwen3.6-35B-A3B / Qwen3-Coder 30B |

@@ -47,7 +47,7 @@ Dev dominates tokens and time: it is the only stage that writes code and runs th
 
 ## End-to-end eval
 
-[`factory-eval/`](../factory-eval/README.md) runs the template on fixed tasks in Docker and grades every run: `slugify` (feature), `fix-truncate` (bug fix in existing code), `batch-cli` (two-slice feature). Baselines so far: `slugify`. Baseline (2 runs, 2026-11-26): all 8 checks pass (worktree, main untouched, stages, test-first, approved review, green verify, no error codes, success), 1 slice approved on the first review, 1.5 min, $0.45 API-equivalent, about 290 k pipeline tokens per run. Recording: [factory-demo.gif](factory-demo.gif).
+[`factory-eval/`](../factory-eval/README.md) runs the template on fixed tasks in Docker and grades every run: `slugify` (feature), `fix-truncate` (bug fix in existing code), `batch-cli` (two-slice feature). All three have a committed baseline (2 runs each, 2026-11-26) and pass every one of the 10 checks (worktree, main untouched, stages, test-first, approved review, green verify, slicing, qa when required, no error codes, success; the `slugify` baseline predates the slicing and qa checks, so it records 8). Medians per run, API-equivalent: `slugify` 1.5 min, $0.45, ~290 k pipeline tokens, 1 review cycle; `fix-truncate` 1.7 min, $0.59, ~285 k tokens, 1 cycle; `batch-cli` 3.8 min, $1.12, ~925 k tokens, 2 slices with 1 cycle each; every slice approved on the first review. Recording: [factory-demo.gif](factory-demo.gif).
 
 ## Local model benchmark
 

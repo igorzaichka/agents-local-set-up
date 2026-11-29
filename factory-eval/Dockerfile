@@ -15,6 +15,7 @@ RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "backlog.m
 RUN pip3 install --no-cache-dir --break-system-packages "ruff==${RUFF_VERSION}"
 RUN curl -fsSL -o /usr/local/bin/agg \
         "https://github.com/asciinema/agg/releases/download/v${AGG_VERSION}/agg-x86_64-unknown-linux-gnu" \
+    && echo "59673469d625df6f55c72159c84ffbb7af1348ac379d0e79db43f4b80fb986a3  /usr/local/bin/agg" | sha256sum -c - && : "secret-scan: allow (agg v1.5.0 sha256; update with AGG_VERSION)" \
     && chmod +x /usr/local/bin/agg
 RUN git config --system user.name "Factory Demo" \
     && git config --system user.email "demo@example.com" \

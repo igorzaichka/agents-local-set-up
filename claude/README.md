@@ -20,26 +20,27 @@ Never copy: `.credentials.json`, `history.jsonl`, `projects/`, `sessions/`, cach
 
 ## Settings summary
 
-- **Model:** `opus`, effort `high` (Opus 5.5 also `high` via `modelSettings`).
+- **Model:** `sonnet`, effort `high` (Sonnet 5.5 also `high` via `modelSettings`).
 - **Permissions:** `defaultMode: auto` (classifier decides Bash/Edit/Write);
   allow only Read/Glob/Grep/WebFetch; `deny` force-push / push to main (also
   `rtk`-prefixed), `rm -rf /` and `~`, reads of `.env*`, `*.pem`, `*.key`,
   `~/.ssh`, `.credentials.json` and common credential stores (`~/.aws`, `~/.azure`, gcloud, `gh` hosts,
   `.git-credentials`, `.netrc`, `.npmrc`, `.pypirc`, Docker, kube, Codex `auth.json`, `.pgpass`, `.gnupg`);
   `disableBypassPermissionsMode: disable`.
+- **WebFetch is allowed globally** (no prompt). With prompt injection in fetched or read content it is an exfiltration channel (data in the URL); remove `WebFetch` from `allow` if you prefer a prompt per fetch.
 - **Tokens:** `bashOutputMaxChars 15000`, `promptSuggestionEnabled false`,
   env `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`, `disableClaudeAiConnectors`
   (claude.ai Gmail/Drive/Calendar/Docs not loaded in Claude Code),
   `syncClaudeAiSkills` / `syncClaudeAiPlugins` `false` (claude.ai-synced skills and
   plugins add ~9 KB of descriptions to every session and subagent).
-- **Usage limit:** `autoContinueAtUsageLimit` (user scope only) resumes after reset.
+- **Usage limit:** `autoContinueAtUsageLimit` (user scope only) resumes after reset. Unattended sessions keep spending after each reset, which can cause unexpected usage or extra cost; set it to `false` if you want to decide.
 - **Privacy:** `cleanupPeriodDays 14`.
 - **Status line:** `python ~/.claude/statusline.py` (needs Python on `PATH`).
 - **Attribution:** empty commit/PR trailers.
 - **Hooks:**
   - `PreToolUse` Bash → `rtk hook claude` (rewrites commands to filtered `rtk <cmd>`).
   - `UserPromptSubmit` → injects the terse-mode reminder each turn.
-  - `Notification` → three system beeps (Windows PowerShell).
+  - `Notification` → three system beeps (PowerShell, Windows-only). On macOS/Linux delete the `Notification` block or replace the command (e.g. `osascript -e beep` on macOS, `printf ''` or `paplay` on Linux).
   - `PreToolUse` / `PostToolUse` (Bash, PowerShell, Write, Edit, Read, WebFetch, Grep) → `guard.sh pre|post`;
     the pre hook has `onFailure: block` (v2.1.295+): guard can't start / times out → call blocked.
 - **Plugins:** marketplace `dart-flutter` (no tag for its Claude plugin, so not pinnable). Installed at project scope: `csharp-lsp`,
@@ -58,8 +59,7 @@ read-only pipeline stages `review` / `intake` (hook `agent_type`) outside `.spec
 Pre blocks (exit 2), post warns. Internal errors: pre fails closed (blocks the call), post fails open. It is a
 tripwire against agent mistakes, not a security boundary (regexes are easy to evade); the boundaries are the
 permission deny rules, the auto-mode classifier and OS sandboxes. Audit (categories only):
-`~/.claude/guard/audit.jsonl`. Skipped in projects whose `.claude/settings.json` wires
-their own `tools/guard/guard.py` (no double check); a repo that only ships the file is still guarded.
+`~/.claude/guard/audit.jsonl`. The user-scope guard always runs, in every project; a project that wires its own `tools/guard/guard.py` gets both checks (a cloned repo cannot switch the user guard off by shipping a no-op guard).
 Re-copy `guard.py` / `scan_secrets.py` / `secret-rules.json` from the factory
 when they change; `taxonomy.json` here is the generic variant. Test:
 `tests/test_guard_global.py`.
@@ -70,5 +70,3 @@ when they change; `taxonomy.json` here is the generic variant. Test:
   `hooks/rtk-wrap.py` (marker `# rtk hook claude`). `rtk` prints `[rtk] /!\ No hook installed` on every call; no
   quiet option exists (`rtk config` only has recall/skip-env). Expected: never run `rtk init -g`, it replaces
   the wrapper. Without RTK, remove the hook and the `@RTK.md` line.
-
-The `Notification` hook is Windows-only; replace the command on macOS/Linux.

@@ -4,7 +4,8 @@
 // Claude Code hook payload and piped to `python tools/guard/guard.py pre|post`.
 //   before: exit 2 -> throw (the tool call is blocked, the agent sees the message)
 //   after : exit 2 -> warning appended to the tool output
-// Fail-open: a missing script, missing python or any internal error allows the call.
+// Missing script -> allowed. Python missing, timeout or guard.py crash -> 'before' blocks (fail
+// closed, like guard.py pre), 'after' ignores it.
 import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { join, relative, isAbsolute } from "node:path"
@@ -61,9 +62,11 @@ export const Guard = async ({ directory }) => {
     try {
       if (!existsSync(script)) return { code: 0, text: "" }
       const r = spawnSync("python", [script, phase], { input: JSON.stringify(payload), cwd: root, encoding: "utf8", timeout: 10000 })
-      return { code: r.status ?? 0, text: (r.stderr ?? "").trim() }
+      // Spawn error, timeout (status null) or a crash (exit not 0/2) -> failed.
+      if (r.error || (r.status !== 0 && r.status !== 2)) return { code: 0, text: "", failed: true }
+      return { code: r.status, text: (r.stderr ?? "").trim() }
     } catch {
-      return { code: 0, text: "" }
+      return { code: 0, text: "", failed: true }
     }
   }
 
@@ -73,6 +76,7 @@ export const Guard = async ({ directory }) => {
       const g9 = mainWriteBlock(input.tool, output?.args, root)
       if (g9) throw new Error(g9)
       const r = run("pre", toPayload(input.tool, output?.args, root))
+      if (r.failed) throw new Error("[guard] unavailable (python error, timeout or crash); call blocked")
       if (r.code === 2) throw new Error(r.text || "[guard] blocked")
     },
     "tool.execute.after": async (input, output) => {

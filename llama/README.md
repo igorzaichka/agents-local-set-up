@@ -2,6 +2,8 @@
 
 Shared local model server for OpenCode and other OpenAI-compatible clients. llama.cpp runs the model on loopback; Headroom compresses prompts and exposes a token-protected API locally and over the LAN. Ollama is an [alternative runtime](../ollama/README.md).
 
+**LAN use:** Headroom defaults to plain HTTP on `0.0.0.0:8787`, so the bearer token crosses the network in cleartext. Trusted private network only; otherwise use TLS as described in [LAN.md](LAN.md#transport-security-tls).
+
     OpenAI-compatible client ──► Headroom :8787 (token) ──► llama-server 127.0.0.1:8090
     Local client ──► llama-server 127.0.0.1:8090 (direct, for debugging)
 

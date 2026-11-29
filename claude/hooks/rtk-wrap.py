@@ -6,6 +6,9 @@
    read-only commands (single command or pipes into output filters, no redirects/chaining/substitution)
    the wrapper adds permissionDecision=allow to the RTK rewrite, so those calls skip the classifier.
    Everything else (not read-only) is not rewritten at all: no output. Deny rules still apply.
+   Options that write files or run programs (`sort -o`, `git diff --output`, `tree -o`, `find -fprint`...)
+   make a command not read-only.
+Secret files rely on the guard (~/.claude/guard/guard.py): Read() deny rules do not cover Bash `cat <secret>`.
 """
 
 import json
@@ -34,7 +37,27 @@ READ_ONLY = {
 }
 GIT_READ = {"status", "log", "diff", "show", "rev-parse", "ls-files", "blame"}
 FILTERS = {"head", "tail", "wc", "grep", "cat", "sort", "uniq", "cut"}
-BAD = re.compile(r"[;&`<>]|\$\(|\|\||\bfind\b.*(-exec|-delete)")
+BAD = re.compile(r"[;&`<>]|\$\(|\|\|")
+FIND_ACTIONS = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
+
+
+def unsafe_options(words: list[str]) -> bool:
+    """Options that make an otherwise read-only command write files or run programs (checked on shlex words)."""
+    name, args = words[0], words[1:]
+    short = [w[1:] for w in args if w.startswith("-") and not w.startswith("--")]
+    if name == "find":
+        return any(w in FIND_ACTIONS for w in args)
+    if name == "sort":  # -o FILE / -oFILE / -uo FILE, --output[=]FILE (or abbreviated), --compress-program
+        return any(w.startswith(("--o", "--com")) for w in args) or any("o" in s for s in short)
+    if name == "tree":  # -o FILE; -R with -H writes 00Tree.html per directory
+        return any(w.startswith("--o") for w in args) or any("o" in s or "R" in s for s in short)
+    if name == "git":  # --output[=]FILE on diff/log/show; -c/--config-env can set diff.external etc.
+        return any(w.startswith(("--out", "-c", "--config-env")) for w in args)
+    if name == "rg":  # --pre runs a program per file
+        return any(w.startswith("--pre") and not w.startswith("--pretty") for w in args)
+    if name == "uniq":  # uniq INPUT OUTPUT writes OUTPUT
+        return sum(w == "-" or not w.startswith("-") for w in args) > 1
+    return False
 
 
 def read_only_segment(seg: str) -> bool:
@@ -44,7 +67,7 @@ def read_only_segment(seg: str) -> bool:
         return False
     if words and words[0] == "rtk":
         words = words[1:]
-    if not words:
+    if not words or unsafe_options(words):
         return False
     if words[0] == "git":
         rest = [w for w in words[1:] if not w.startswith("-")]
@@ -73,32 +96,37 @@ def read_only_pipeline(cmd: str) -> bool:
             w = shlex.split(s)
         except ValueError:
             return False
-        if not w or w[0] not in FILTERS:
+        if not w or w[0] not in FILTERS or unsafe_options(w):
             return False
     return True
 
 
-raw = sys.stdin.buffer.read()
-try:
-    payload = json.loads(raw)
-except ValueError:
-    payload = {}
-cmd = str((payload.get("tool_input") or {}).get("command", ""))
-if payload.get("agent_id") and re.search(r"(?<![\w.-])git(?![\w-])", cmd):
-    sys.exit(0)  # no output = no rewrite
-if not read_only_command(cmd):
-    sys.exit(0)  # no output = no rewrite (auto mode would deny a rewritten non-read-only call)
-res = subprocess.run(["rtk", "hook", "claude"], input=raw, capture_output=True)
-out = res.stdout
-if res.returncode == 0 and out.strip():
+def main() -> None:
+    raw = sys.stdin.buffer.read()
     try:
-        data = json.loads(out)
-        hso = data.get("hookSpecificOutput", {})
-        if "updatedInput" in hso and "permissionDecision" not in hso:
-            hso["permissionDecision"] = "allow"
-            out = json.dumps(data).encode()
+        payload = json.loads(raw)
     except ValueError:
-        pass
-sys.stdout.buffer.write(out)
-sys.stderr.buffer.write(res.stderr)
-sys.exit(res.returncode)
+        payload = {}
+    cmd = str((payload.get("tool_input") or {}).get("command", ""))
+    if payload.get("agent_id") and re.search(r"(?<![\w.-])git(?![\w-])", cmd):
+        sys.exit(0)  # no output = no rewrite
+    if not read_only_command(cmd):
+        sys.exit(0)  # no output = no rewrite (auto mode would deny a rewritten non-read-only call)
+    res = subprocess.run(["rtk", "hook", "claude"], input=raw, capture_output=True)
+    out = res.stdout
+    if res.returncode == 0 and out.strip():
+        try:
+            data = json.loads(out)
+            hso = data.get("hookSpecificOutput", {})
+            if "updatedInput" in hso and "permissionDecision" not in hso:
+                hso["permissionDecision"] = "allow"
+                out = json.dumps(data).encode()
+        except ValueError:
+            pass
+    sys.stdout.buffer.write(out)
+    sys.stderr.buffer.write(res.stderr)
+    sys.exit(res.returncode)
+
+
+if __name__ == "__main__":
+    main()

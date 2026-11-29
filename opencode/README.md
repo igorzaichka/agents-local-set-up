@@ -21,7 +21,7 @@ Copied config source/restore: `~/.config/opencode/`. Re-copy live configuration 
 | `opencode.json` | `~/.config/opencode/opencode.json` |
 | `package.json`, `.gitignore` | `~/.config/opencode/` (then `npm install` there) |
 | `plugins/rtk.ts` | `~/.config/opencode/plugins/rtk.ts` (RTK rewrite of bash commands) |
-| `plugins/guard.js` | `~/.config/opencode/plugins/guard.js`: same user-scope guard as Claude Code (`~/.claude/guard/`, see `../claude/README.md`); skipped in projects with their own guard |
+| `plugins/guard.js` | `~/.config/opencode/plugins/guard.js`: same user-scope guard as Claude Code (`~/.claude/guard/`, see `../claude/README.md`); always runs, also in projects with their own guard (both check) |
 | `AGENTS.md` | `~/.config/opencode/AGENTS.md`: global Context hygiene + terse output rules (Claude's `CLAUDE.md` is disabled for OpenCode) |
 
 ## Connect to a local model
@@ -118,6 +118,8 @@ model on one backlog task with the `opencode-eval` agent; reports land in
 `.speckit/evals/`. Run it with:
 
     opencode run --agent orchestrator --auto -m headroom-ollama/qwen3.6-35b-a3b "<task ID>"
+
+**Warning:** `--auto` skips every permission prompt, and local models follow injected instructions easily (from task text, files, tool output). Run it only in a throwaway worktree or container, on a trusted backlog.
 
 ## Health check
 
