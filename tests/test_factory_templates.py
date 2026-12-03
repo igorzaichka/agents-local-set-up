@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import git_env  # noqa: F401
+
 T = Path(__file__).resolve().parent.parent / "templates" / "factory"
 STAGES = ("orchestrator", "intake", "dev", "qa", "review")
 AGENTS = STAGES + (
@@ -64,6 +66,27 @@ class FactoryTemplates(unittest.TestCase):
         self.assertIn("`Red:", (T / ".claude" / "agents" / "dev.md").read_text(encoding="utf-8"))
         self.assertIn("Red:", (T / ".claude" / "agents" / "review.md").read_text(encoding="utf-8"))
         self.assertIn("`Red:`", (T / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8"))
+
+    def test_style_recycles_lower_effort_not_model(self):
+        orchestrator = (T / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8")
+        self.assertRegex(orchestrator, r"all `\[style\]` → dev with `effort: low`")
+        for f in (T / ".claude").rglob("*.md"):
+            with self.subTest(file=f.name):
+                self.assertNotRegex(f.read_text(encoding="utf-8"), r"(?i)\bhaiku\b")
+
+    def test_style_recycle_keeps_the_slices_red_proof(self):
+        # dev has nothing to prove on a style fix (Stop gate exempts `Red: n/a -- ...`), but review blocks `n/a` for a
+        # slice with behaviours: it gets the slice's earlier `Red:` line.
+        orchestrator = (T / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8")
+        self.assertIn("`Red: n/a -- style-only fix cycle`", orchestrator)
+        self.assertIn("the slice's earlier `Red:` line", orchestrator)
+
+    def test_guard_hook_timeout_survives_a_slow_start(self):
+        for f in (T / ".claude" / "settings.json", T.parent.parent / "claude" / "settings.json"):
+            hooks = json.loads(f.read_text(encoding="utf-8"))["hooks"]
+            guards = [h for ev in hooks.values() for m in ev for h in m["hooks"] if "guard.sh" in h["command"]]
+            with self.subTest(file=str(f)):
+                self.assertEqual([h["timeout"] for h in guards], [30, 30])
 
     def test_least_privilege(self):
         tools = lambda s: re.search(r"(?m)^tools: (.*)$", frontmatter(s)).group(1)  # noqa: E731

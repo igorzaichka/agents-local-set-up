@@ -93,7 +93,7 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.sh\" pre",
-            "timeout": 10,
+            "timeout": 30,
             "onFailure": "block"
           }
         ]
@@ -116,7 +116,7 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.sh\" post",
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }

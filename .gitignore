@@ -17,3 +17,5 @@ id_ed25519
 logs/
 .venv/
 .ruff_cache/
+.claude/worktrees/
+.claude/settings.local.json

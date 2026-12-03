@@ -14,7 +14,7 @@ Short records of the main choices: what was chosen, the alternative, and why. De
 |---|---|---|
 | orchestrator | Sonnet, low | Dispatch and bookkeeping; no code or spec |
 | intake | Sonnet, medium; Opus for high-priority non-follow-up tasks | Spec quality sets the ceiling for every later stage |
-| dev | Sonnet, high (medium for small tasks); Haiku for `[style]`-only re-cycles | Most turns and tokens; style fixes must not pay for reimplementation |
+| dev | Sonnet, high (medium for small tasks, low for `[style]`-only re-cycles) | Most turns and tokens; style fixes must not pay for reimplementation |
 | qa | Sonnet, medium | Hardening against a known behaviour matrix |
 | review | Sonnet, medium; Opus for large tasks | Fresh context, read-only; cheap per cycle |
 | backlog-runner | Sonnet; Opus only for reflection and conflicts | Mechanical merging stays cheap |
@@ -56,7 +56,7 @@ Short records of the main choices: what was chosen, the alternative, and why. De
 | Agents worked on `main`, or each stage created its own worktree | Early runs; top two historical failures | Orchestrator Step 0 creates or verifies the ONE worktree; stages must join it (path line in every stage prompt); `baseRef: head` + ancestor check |
 | Review verdicts overwritten, so a fix cycle erased the history and resume read the wrong state | Projects B and C: `review.md` kept only the last verdict (148 tasks with no cycle history) | Review stage has no Write tool; orchestrator persists each report through append-only [`persist_review.py`](../templates/factory/tools/factory/persist_review.py) with a cycle cap |
 | Review loops that never converge | One task in A reached cycle 8 | Hard cap of 3 cycles per slice; going past it needs a written `--override` reason (ceiling 20) |
-| Style nits paid for full re-implementation | First version had one re-cycle path for every finding, so formatting fixes re-ran dev → qa → review | Review tags blocking items `[style]` / `[logic]`; style-only cycles go to dev on Haiku and skip qa |
+| Style nits paid for full re-implementation | First version had one re-cycle path for every finding, so formatting fixes re-ran dev → qa → review | Review tags blocking items `[style]` / `[logic]`; style-only cycles go to dev at low effort and skip qa |
 | Local models invented features | Qwen3-Coder-30B built an unrelated feature; a dense 27B built the wrong one in 35 min | Overlay rules for local models (read the task first, artifacts only in the feature folder); Claude stays the default |
 | Green-first tests and self-approval | Qwen3.6 eval: test passed before the fix, fix dead on the production DB engine, pipeline approved it | OpenCode overlay dev rule: quote the red failure before writing code; a green-first test must be rewritten or the task stops. `opencode-eval` grades every local run independently |
 | Test-first was a prompt rule only; Claude dev skipped the red step too | Demo recording: dev wrote tests + code in one command, tests never ran red; the run was still approved | Deterministic gate: the dev Stop hook reads that run's transcript and blocks once unless a test step went red (or `Red: n/a -- <reason>`); review blocks a missing `Red:` line |

@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import git_env  # noqa: F401
+
 T = Path(__file__).resolve().parent.parent / "templates" / "factory"
 SCRIPT = T / "tools" / "factory" / "red_evidence.py"
 HOOK = T / ".claude" / "hooks" / "dev-stop-verify.sh"

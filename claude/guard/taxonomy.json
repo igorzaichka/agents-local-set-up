@@ -25,7 +25,8 @@
       "input": {
         "bash": [
           "\\bgit\\s+push\\b[^\\n;|&]*(?:\\bmain\\b|\\bmaster\\b)"
-        ]
+        ],
+        "push_main": true
       }
     },
     {
@@ -36,9 +37,34 @@
       "input": {
         "bash": [
           "\\b(?:cat|type|less|more|head|tail|Get-Content|gc)\\b[^\\n;|&]*(?:\\.env(?:\\.[\\w.]+)?(?![\\w\\-])|id_rsa|id_ed25519|\\.pgpass|credentials\\.json|\\.netrc|\\.npmrc|\\.git-credentials|\\.aws[/\\\\]credentials|\\.ssh[/\\\\])",
-          "\\b(?:printenv|env)\\s*(?:$|\\||>)",
           "\\bGet-ChildItem\\s+env:\\s*(?:$|\\||>)"
         ],
+        "env_dump": true,
+        "secret_read": {
+          "readers": [
+            "cat", "type", "less", "more", "head", "tail", "tac", "nl", "bat", "get-content", "gc", "read",
+            "grep", "egrep", "fgrep", "rg", "findstr", "select-string", "sls", "sed", "awk", "gawk", "jq", "yq",
+            "diff", "cmp", "sort", "uniq", "cut", "paste", "column", "strings", "xxd", "od", "base64", "cp"
+          ],
+          "pattern_first": ["grep", "egrep", "fgrep", "rg", "findstr", "select-string", "sls", "sed", "awk", "gawk", "jq", "yq"],
+          "value_options": {
+            "grep": ["-A", "-B", "-C", "-m", "-d", "-D"],
+            "rg": ["-A", "-B", "-C", "-m", "-t", "-T", "-j", "-M", "-r", "-E"],
+            "awk": ["-F", "-v"],
+            "gawk": ["-F", "-v"],
+            "head": ["-n", "-c"],
+            "tail": ["-n", "-c"],
+            "cut": ["-d", "-f", "-c", "-b"],
+            "sort": ["-k", "-t", "-o"]
+          },
+          "paths": [
+            "(?i)(?:^|[/\\\\:])\\.env(?:\\.(?!(?:example|sample|template|dist)$)[\\w.-]+)?$",
+            "(?i)(?:^|[/\\\\:])\\.(?:aws|ssh|azure|kube|gnupg)(?:[/\\\\]|$)",
+            "(?i)(?:^|[/\\\\:])(?:\\.netrc|_netrc|\\.npmrc|\\.pypirc|\\.pgpass|\\.git-credentials|\\.?credentials\\.json|id_(?:rsa|dsa|ecdsa|ed25519))$",
+            "(?i)(?:^|[/\\\\])(?:\\.config[/\\\\]gcloud(?:[/\\\\]|$)|(?:gh|GitHub CLI)[/\\\\]hosts\\.yml$|\\.docker[/\\\\]config\\.json$|\\.codex[/\\\\]auth\\.json$)",
+            "(?i)[^/\\\\]\\.(?:pem|key|p12|pfx)$"
+          ]
+        },
         "write_content_secret_scan": true
       }
     },

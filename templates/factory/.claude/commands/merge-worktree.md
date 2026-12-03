@@ -10,11 +10,11 @@ Merge worktree branch `$ARGUMENTS` (default: the branch of the worktree at `.cla
 
 2. **Commit any pending work in the worktree first.** `git -C <worktree-path> status --short`. If there are staged/unstaged changes, commit them there before merging -- a squash merge only picks up committed history.
 
-3. **Gate.** In the worktree run the project gate (`tools/verify.sh`, plus `tools/merge-gate.sh` if present); never merge red. `tools/merge-worktree.sh` runs `tools/merge-gate.sh` itself when it exists and refuses on red or when the gate rewrites files. Then `git -C <worktree-path> merge main` if the branch is behind main.
+3. **Gate.** In the worktree run the project gate (`tools/verify.sh`, plus `tools/merge-gate.sh` if present); never merge red. `tools/merge-worktree.sh` runs `tools/merge-gate.sh` itself when it exists and refuses on red or when the gate rewrites files. Exit 6 = the branch edits gate files (verify runner, quality config, hooks, agents): show the user that diff and ask; only after a yes rerun with `MERGE_ALLOW_GATE_CHANGES=1`. Then `git -C <worktree-path> merge main` if the branch is behind main.
 
 4. **Check main for uncommitted local changes** that might collide with files the worktree branch touches (`git status --short` at repo root, then `git diff <touched-file>` for overlaps against `git diff main <branch> --stat`). Untracked user work (e.g. `GOAL.md`/roadmap files) must be preserved untouched. If main has uncommitted changes:
    - If it looks like real work, stop and ask the user before proceeding.
-   - If it looks like tool-generated churn (formatter/cache noise), `git stash push -u -m "pre-merge: <reason>"`, proceed, then `git stash pop` after the merge and check it applied cleanly. Never stash untracked user files with `-u`; use a path-limited stash or ask.
+   - If it looks like tool-generated churn (formatter/cache noise), `git stash push -m "pre-merge: <branch>" -- <paths>` and proceed. All worktrees share the stash, so after the merge restore by SHA, never by position: find the entry with `git stash list --format='%H %gd %gs'`, `git stash apply <sha>`, check it applied cleanly, look up its current `stash@{n}` again and drop that one. Never stash untracked user files; ask.
 
 5. **Squash-merge into main.** From the repo root (main worktree), NOT from inside the worktree being removed:
 

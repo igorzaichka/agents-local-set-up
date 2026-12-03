@@ -27,7 +27,7 @@ implementation (2026-10); stack-specific parts are marked as slots to fill.
               |
               +-- approved ----------> next slice; after last: changelog, Backlog Done + AC +
               |                        follow-up tasks, report, STOP
-              +-- changes-requested -> all [style]: dev (cheapest model) -> review
+              +-- changes-requested -> all [style]: dev (low effort) -> review
                                         any [logic]: dev -> qa -> review
                                         (max 3 cycles per slice)
 
@@ -59,7 +59,7 @@ Trivial changes (typo, rename, one-line config) skip the pipeline.
 | Artifact templates | Format and line caps for per-feature artifacts |
 | `LESSONS.md` | Cross-feature recurring mistakes, ~20 lines |
 | `AGENTS.md` | Short instruction index (see [`../AGENTS.md`](../AGENTS.md)) |
-| Merge command + script | User-triggered squash-merge of a finished branch; `merge-worktree.sh` commits pending worktree work, refuses wrong base / dirty main, removes worktree + branch |
+| Merge command + script | User-triggered squash-merge of a finished branch; `merge-worktree.sh` commits pending worktree work, refuses wrong base / dirty main / edited gate files, removes worktree + branch |
 | Exporter (optional) | Generates other harnesses' formats from one source, plus an overlay for harness-only rules (section 8) |
 | Local-model eval agent (optional) | Runs one task through the exported pipeline on a local model; grades task match, instruction following, quality, gates, speed |
 
@@ -87,7 +87,7 @@ Trivial changes (typo, rename, one-line config) skip the pipeline.
 
 ## 4. Run invariants
 
-- **Step 0: one worktree, before anything.** Inside a worktree on a non-main branch → reuse. Else create one from **local** main (harness `worktree.baseRef: head`; verify `merge-base --is-ancestor main HEAD`, merge main if behind). If creation fails → stop. Running on main is never a fallback. The orchestrator releases the worktree (`ExitWorktree keep`) as its last action so it can be merged and removed.
+- **Step 0: one worktree, before anything.** Inside a worktree on a non-main branch → reuse. Else create one from **local** main (harness `worktree.baseRef: head`; verify `merge-base --is-ancestor main HEAD`, merge main if behind). If creation fails → stop. Running on main is never a fallback. The orchestrator never leaves or removes the worktree; the merge script does.
 - **Task board is bookkeeping, not a gate.** Only the orchestrator sets In Progress / Done (Done only after the last slice is approved), checks traced AC and files follow-ups; a board failure is reported and the run continues.
 - **Stages join by path only.** Every stage prompt starts with "Work in the existing worktree at `<path>`; do not create one." No path → `[E004]`.
 - **No silent model upgrade.** A stage failing the same way twice stops the run and surfaces to the user.
@@ -124,7 +124,7 @@ Each category covered or marked `none -- <why>`:
 
 - **Verify runner:** summary-only output, full logs on disk; every stage quotes PASS/FAIL lines as evidence.
 - **Guard hook** (Llama Guard-style taxonomy, regex, no LLM, fails open):
-  - Pre (shell, write, edit) → block: G1 destructive commands, G2 push to main, G3 secrets in commands/writes, G4 pipe-to-shell / upload exfiltration, G5 destructive prod/DB statements, G6 writes outside workspace or into `.git/`.
+  - Pre (shell, write, edit) → block: G1 destructive commands, G2 push to main (the branch a bare push resolves to counts), G3 credential reads and secrets in commands/writes, G4 pipe-to-shell / upload exfiltration, G5 destructive prod/DB statements, G6 writes outside workspace or into `.git/`.
   - Pre, stage-scoped (hook input `agent_type`) → block: G9 writes by read-only stages (review, intake) outside the artifact folder -- shell redirection, `tee`, in-place edits, `git checkout/restore`. Closes the "no Edit tool but has Bash" gap.
   - Post (shell, read, fetch, search) → warn: G7 secrets in output, G8 prompt-injection phrases in fetched/read content.
   - Pre hook sets `onFailure: block` (harness ≥2.1.295): a guard that can't start or times out blocks the call; `guard.sh` also blocks on a `guard.py` crash (exit not 0/2) in pre; post still fails open.
@@ -246,10 +246,13 @@ Run after any factory change.
 | I23 | `.gitignore` covers `.verify-logs/`, `.claude/worktrees/`, `.claude/settings.local.json` |
 | I24 | Quality gates ratchet, never block on history: `QUALITY_ALL=1 verify crap dry` PASS on main; baseline keys name fns, not line numbers |
 | I25 | G9 ignores heredoc bodies (quoted, or unquoted without command substitution) but scans lines after the terminator |
+| I26 | A change never judges itself: `merge-worktree.sh` refuses a branch whose gate files (`gate_paths`) differ from main unless a person approves; baselines may only shrink |
+| I27 | No guard installed → the factory pre hook blocks; no instruction uses the shared git stash by position |
 
 ## 12. Evals and control register
 
 - **Evals:** collect 20-50 past runs that failed or needed a human fix (task, base commit, expected outcome). After each harness change, re-run a sample and compare metrics snapshots; revert changes that don't improve the target metric.
+- **Reviewer eval:** finished changes with one planted defect each, plus clean controls, through the review stage alone: recall and false-flag rate. First-pass approval says nothing without it. See [`../factory-eval/README.md`](../factory-eval/README.md#reviewer-eval).
 - **Control register:** one table row per control: control, observed failure it fixes, removal condition. Re-check on every model upgrade. Examples: CRAP/dry ratchet (removal: baselines empty and no `NEW` fail over ~20 runs → plain thresholds); hook paths via `${CLAUDE_PROJECT_DIR}` (never remove).
 
 ## 13. Build order (new project)
@@ -278,3 +281,5 @@ Claude remains the factory source of truth. Run [`tools/export-codex.py`](../tem
 
 - Parallel backlog-runner (independence gate, `Touches:`, state/cost logs, reflection), `backlog-refinement` agent, `runner_merge.sh` + gated `merge-worktree.sh` (commit-msg check, changelog normalise, lock-retry removal), append-only review log (`persist_review.py`), capacity-envelope `## Limits` (behavior-testing §1b), DEFER gates, loosened-test check, test-need rule, project guard/format hooks, settings allow/deny. Left project-specific: poetry/pre-commit gate, bump-version/pre-release skills.
 - `tools/prune-worktrees.sh` (dry-run default; clean + merged/squash-merged worktrees, empty orphan dirs, contained branches; `--min-age-hours`); backlog-runner prunes at start and end. First run removed 41 empty leftover dirs (Windows lock after Claude Code agent-worktree cleanup).
+- Safety fixes from a setup review: merge refuses edited gate files (exit 6), factory guard hook fails closed when no guard is installed, red-test proof uses a patch file per worktree instead of the shared stash, guard resolves implicit pushes and credential reads by any reader, RTK wrapper never auto-allows a credential path, invariants I26-I27. `[style]` re-cycles run dev on its default model at low effort instead of the cheapest model.
+- Guard matches `env` / `printenv` by command position (text like `'a|env|b'` passes), guard hook timeout 30 s, `[style]` re-cycles report `Red: n/a` and review keeps the slice's earlier red proof.

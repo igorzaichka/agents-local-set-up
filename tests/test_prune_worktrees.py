@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import git_env  # noqa: F401
+
 # Hooks (pre-commit) export GIT_DIR/GIT_INDEX_FILE; they would redirect git in the temp repo.
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 SCRIPT = Path(__file__).resolve().parent.parent / "templates" / "factory" / "tools" / "prune-worktrees.sh"

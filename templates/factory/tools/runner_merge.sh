@@ -8,7 +8,7 @@
 # RUNNER_LOGDIR overrides the dir). After a successful merge the costs.md and state.md rows (short hash of main HEAD)
 # are appended in that dir, then unregistered dirs under <main>/.claude/worktrees/ are pruned (non-fatal; RUNNER_RM
 # overrides `rm`). RUNNER_MERGE_WORKTREE_SH overrides the merge script (test seam).
-# Exit codes: 2 precondition / review not approved / bad slug, 5 merge conflict, 4 verify red (merge-worktree.sh may also exit 2/3/4).
+# Exit codes: 2 precondition / review not approved / bad slug, 5 merge conflict, 4 verify red (merge-worktree.sh may also exit 2/3/4, and 6 = gate files changed, needs a person).
 # Env: PYTHON (default python), RUNNER_VERIFY_STEPS (default `all`, steps passed to tools/verify.sh).
 set -euo pipefail
 [ "$#" -eq 3 ] || { echo "usage: $0 <worktree> <slug> <msgfile>"; exit 2; }

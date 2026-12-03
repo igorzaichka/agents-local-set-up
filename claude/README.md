@@ -10,7 +10,7 @@ Source: `~/.claude/` (`C:\Users\<user>\.claude\` on Windows). Copy back to resto
 | -- (not in repo) | `~/.claude/VAULT.md` | Optional, machine-local: vault path + rules, imported by `CLAUDE.md` (`@VAULT.md`). Missing file → no vault. Keeps local paths out of the copied `CLAUDE.md` |
 | `output-styles/conversation-terse.md` | `~/.claude/output-styles/` | Output style selected in `settings.json` |
 | `guard/` (`guard.py`, `taxonomy.json`), `security/` (`scan_secrets.py`, `secret-rules.json`), `hooks/guard.sh` | `~/.claude/guard/`, `~/.claude/security/`, `~/.claude/hooks/` | User-scope tool-call guard (below) |
-| `hooks/rtk-wrap.py` | `~/.claude/hooks/` | PreToolUse wrapper around `rtk hook claude`: skips rewrite for git in subagents; marks RTK rewrites of plain read-only commands (incl. pipes into filters) `permissionDecision: allow` so auto mode does not deny them as "hook changed input after review" |
+| `hooks/rtk-wrap.py` | `~/.claude/hooks/` | PreToolUse wrapper around `rtk hook claude`: skips rewrite for git in subagents; marks RTK rewrites of plain read-only commands (incl. pipes into filters) `permissionDecision: allow` so auto mode does not deny them as "hook changed input after review". Commands that name a credential path are left to the classifier |
 | `statusline.py` | `~/.claude/statusline.py` | Status line: model, context %, cache hit % + warm/cold, cost, 5h limit % |
 
 `CLAUDE.md` holds the generic Context hygiene rules (read/grep/log handling) that
@@ -29,7 +29,8 @@ Never copy: `.credentials.json`, `history.jsonl`, `projects/`, `sessions/`, cach
   `disableBypassPermissionsMode: disable`.
 - **WebFetch is allowed globally** (no prompt). With prompt injection in fetched or read content it is an exfiltration channel (data in the URL); remove `WebFetch` from `allow` if you prefer a prompt per fetch.
 - **Tokens:** `bashOutputMaxChars 15000`, `promptSuggestionEnabled false`,
-  env `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`, `disableClaudeAiConnectors`
+  env `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`, env `CLAUDE_CODE_SUBAGENT_EFFORT=medium` (subagents without their own
+  `effort` no longer inherit `high`), `disableClaudeAiConnectors`
   (claude.ai Gmail/Drive/Calendar/Docs not loaded in Claude Code),
   `syncClaudeAiSkills` / `syncClaudeAiPlugins` `false` (claude.ai-synced skills and
   plugins add ~9 KB of descriptions to every session and subagent).
@@ -52,7 +53,7 @@ Never copy: `.credentials.json`, `history.jsonl`, `projects/`, `sessions/`, cach
 
 Deterministic, Llama Guard-style regex classifier of tool calls, from the dark
 factory (`docs/dark-factory.md` section 6) with a generic taxonomy: G1 destructive
-commands, G2 push to main, G3 secret reads/writes, G4 pipe-to-shell / upload, G5
+commands, G2 push to main (also a bare `git push`, `HEAD`, `--all`, `--mirror` or `git -C`/`-c` form that reaches it), G3 secret reads (any listed reader on a credential path) and writes, G4 pipe-to-shell / upload, G5
 destructive DB statements, G6 writes into `.git/` (no workspace-root limit), G7
 secrets in output (warn), G8 prompt injection in output (warn), G9 writes by the
 read-only pipeline stages `review` / `intake` (hook `agent_type`) outside `.speckit/`.
@@ -62,7 +63,7 @@ permission deny rules, the auto-mode classifier and OS sandboxes. Audit (categor
 `~/.claude/guard/audit.jsonl`. The user-scope guard always runs, in every project; a project that wires its own `tools/guard/guard.py` gets both checks (a cloned repo cannot switch the user guard off by shipping a no-op guard).
 Re-copy `guard.py` / `scan_secrets.py` / `secret-rules.json` from the factory
 when they change; `taxonomy.json` here is the generic variant. Test:
-`tests/test_guard_global.py`.
+`tests/test_guard_global.py`, `tests/test_guard_commands.py`.
 
 ## Dependencies
 

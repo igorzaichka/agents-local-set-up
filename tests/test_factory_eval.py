@@ -100,6 +100,50 @@ class CheckRun(unittest.TestCase):
         self.assertTrue(self.checks(ev)["test_first"])
         self.assertFalse(self.checks(stream(dev_output="PASS test", review_prompt="Red: missing"))["test_first"])
 
+    @staticmethod
+    def fix_cycle(
+        first="FAIL test", report="Red: n/a -- style-only fix cycle", slices=("S1", "S1"), review="Red: FAIL"
+    ):
+        """dev, review, fix-cycle dev (no red step, `report`), review with the slice's earlier `Red:` line."""
+
+        def say(tid, text):
+            return {
+                "type": "assistant",
+                "parent_tool_use_id": tid,
+                "message": {"content": [{"type": "text", "text": text}]},
+            }
+
+        ev = stream(dev_output=first)
+        for b in ev[3]["message"]["content"]:
+            b["input"]["prompt"] = f"Slice: {slices[0]}."
+        cycle = [
+            agent("a4", "dev", f"Slice: {slices[1]}."),
+            tool_result("a4", "PASS test"),
+            say("a4", report),
+            done("a4"),
+        ]
+        cycle += [agent("a5", "review", review), done("a5")]
+        return ev[:-1] + cycle + ev[-1:]
+
+    def test_fix_cycle_may_rely_on_the_slices_earlier_red(self):
+        self.assertTrue(self.checks(self.fix_cycle())["test_first"])
+        for name, kw in {
+            "no n/a line in dev's report": {"report": "done"},
+            "n/a without a reason": {"report": "Red: n/a"},
+            "first run of the slice was never red": {"first": "PASS test"},
+            "the red belongs to another slice": {"slices": ("S1", "S2")},
+            "review was told the proof is missing": {"review": "Red: missing"},
+        }.items():
+            with self.subTest(name):
+                self.assertFalse(self.checks(self.fix_cycle(**kw))["test_first"])
+
+    def test_red_and_exempt_run_does_not_cover_for_another(self):
+        # First dev run: red and `n/a` in its review prompt. Second: neither.
+        ev = self.fix_cycle(report="done")
+        for b in ev[6]["message"]["content"]:
+            b["input"]["prompt"] = "Red: n/a -- docs only"
+        self.assertFalse(self.checks(ev)["test_first"])
+
     def test_red_seen_in_another_stage_does_not_count_for_dev(self):
         ev = stream(dev_output="PASS test")
         ev.insert(3, tool_result("a1", "FAIL test -- intake ran tests"))

@@ -38,12 +38,12 @@ Claude Code is the source of truth. OpenCode and Codex support is generated only
 | `.claude/settings.json` | Native `permissions.deny` (destructive git, `rm -rf` root, `.git/` edits, secret reads); `worktree.baseRef: head` (worktrees from local HEAD, not `origin`); blank commit/PR attribution; terse reminder in remote sessions |
 | `tools/verify.sh` | Summary-only verify runner skeleton: `test-touched`, PASS cache per git tree hash, timing log, `shutdown`, tree stamp after a green `all`; quality slots `crap`, `dry` (in `all`), `mutate` (opt-in) |
 | `tools/quality/` | Slot: pinned crapper/dryer/mutator Docker image + `gate.py` ratchet vs `baseline/` (new/worse = FAIL; `QUALITY_UPDATE=1` shrinks only) |
-| `tools/merge-worktree.sh` | Squash-merge a worktree branch into the repo that owns it (from git common dir); refuses target not on main, dirty main, wrong base, bad commit message; normalises changelog, commits pending work, runs optional `tools/merge-gate.sh` (red or rewriting files = refuse; env `MERGE_GATE_MISSING` = steps the tree stamp does not prove), retries worktree removal on Windows locks |
+| `tools/merge-worktree.sh` | Squash-merge a worktree branch into the repo that owns it (from git common dir); refuses target not on main, dirty main, wrong base, bad commit message; normalises changelog, commits pending work, runs optional `tools/merge-gate.sh` (red or rewriting files = refuse; env `MERGE_GATE_MISSING` = steps the tree stamp does not prove), retries worktree removal on Windows locks. Refuses (exit 6) a branch that edits gate files (`gate_paths`: verify runner, merge scripts, `tools/quality/`, `.claude/`, ...) unless a person sets `MERGE_ALLOW_GATE_CHANGES=1`; baselines may only lose lines |
 | `tools/runner_merge.sh` | One-shot runner merge: `persist_review check` → wip commit → merge main → changelog normalise → verify only if main changed → `merge-worktree.sh` → state/cost rows + leftover-dir prune. Exit 5 conflict, 4 red, 2 precondition |
 | `tools/prune-worktrees.sh` | Prune stale `.claude/worktrees/` entries: dry-run default, `--apply`; removes only clean worktrees whose branch adds nothing to main (ancestor or squash-merged), empty orphan dirs, contained branches; `--min-age-hours` keeps live ones; lists the rest as HUMAN |
 | `tools/factory/` | `persist_review.py` (append-only `review.md` log, cycle cap + `--override`), `changelog_normalize.py` (merge duplicate `###` groups), `to_lf.py` (LF on write), `tree_stamp.py` (tree-hash proof that `verify.sh all` passed; `missing` lists the gate steps still to run), `red_evidence.py` (test-first proof for one dev run, from its transcript) |
 | `tools/git/check_commit_msg.py` | Commit-message rule (non-empty subject on main, no AI attribution); wire as commit-msg hook |
-| `.claude/hooks/guard.sh`, `format-code.sh` | Project guard wrapper (runs `tools/guard/guard.py` if present) and PostToolUse LF/format hook |
+| `.claude/hooks/guard.sh`, `format-code.sh` | Guard wrapper (project `tools/guard/guard.py`, else the user-scope guard; neither → every guarded call is blocked) and PostToolUse LF/format hook |
 | `tools/export-opencode.py`, `tools/opencode-guard.js.tmpl`, `tools/opencode/` | Optional OpenCode export: `.claude/` → `.opencode/` + `.agents/skills/`; overlay `agents.json` (mode/model/`task` allowlist/`export`) + `agents/_all.md`, `<name>.md` (extra rules for local models); `--check` for staleness |
 | [`tools/export-codex.py`](tools/export-codex.py), [`tools/codex/`](tools/codex/README.md) | Optional Codex export: `.claude/` → project `.codex/agents/`, factory hooks/worker, and `.agents/skills/codex-*`; model overlay, `--check`, `--dry-run`; no global installation |
 | `tools/opencode-eval-summary.py` | Summarizes an `opencode run --format json` event log (stages, durations, tokens) for `opencode-eval` |
@@ -56,16 +56,13 @@ Claude Code is the source of truth. OpenCode and Codex support is generated only
 | `tools/factory-metrics.py` | Per-stage turns/context/cache/time from transcripts (`--json` for evals) |
 | `.speckit/TEMPLATES.md`, `.speckit/LESSONS.md` | Artifact formats + caps; cross-feature lessons |
 
-Assumed at user scope (not copied): guard hook (`claude/hooks/guard.sh`, `onFailure: block`; G9 keeps review/intake writes inside `.speckit/`), Context
-hygiene rules (`claude/CLAUDE.md`, `opencode/AGENTS.md`), RTK. For a project-specific
-guard taxonomy, copy `claude/guard/` + `claude/security/` into `tools/` and add
-project hooks (the user-scope guard still runs, so the project gets both checks).
+Not in this folder: the guard (`claude/guard/` + `claude/security/` of this repo). Copy both into the project's `tools/` (step 1), or install them at user scope (`claude/README.md`); with both, each call gets both checks. G9 keeps review/intake writes inside `.speckit/`. Assumed at user scope: Context hygiene rules (`claude/CLAUDE.md`, `opencode/AGENTS.md`), RTK.
 
 **Warning:** `opencode-eval` runs `opencode run --auto`, which skips every permission prompt, and local models follow injected instructions easily (from task text, files, tool output). Run it only in a throwaway worktree or container, on a trusted backlog.
 
 ## Instantiate
 
-1. Copy `templates/factory/` into the project root (keep paths).
+1. Copy `claude/guard/` and `claude/security/` into the project's `tools/`, then `templates/factory/` into the project root (keep paths). Add the stack's own test/lint config to `gate_paths` in `tools/merge-worktree.sh`.
 2. Fill every slot: `grep -rn "<SLOT:" .claude tools .speckit`.
    - `<SLOT:project>` name; `<SLOT:source-globs>`, `<SLOT:test-globs>`; `<SLOT:factory-template-path>` in `factory-maintainer.md` (local path of this `templates/factory/`).
    - `tools/verify.sh`: format/build/test commands, error regex, path → suite map.

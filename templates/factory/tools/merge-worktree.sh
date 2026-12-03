@@ -14,12 +14,24 @@
 #                               prove (tools/factory/tree_stamp.py); the gate may skip the rest. Any doubt lists all of them.
 #   tools/git/check_commit_msg.py        commit-message rule (non-empty subject on main, no AI attribution)
 #   tools/factory/changelog_normalize.py merges duplicate `### <group>` headings that union-merge leaves in CHANGELOG.md
-# Exit codes: 2 precondition or commit message rejected, 3 main dirty, 4 gate red / gate dirtied the tree.
+# Gate files (gate_paths below: verify runner, merge scripts, quality config, hooks, agents) must equal main's: the
+# gate runs from the worktree, so a change that edits them would judge itself. Refused before any worktree code
+# runs; a baseline may lose lines, nothing else. A person who has read the diff sets MERGE_ALLOW_GATE_CHANGES=1.
+# Exit codes: 2 precondition or commit message rejected, 3 main dirty, 4 gate red / gate dirtied the tree,
+# 6 gate files changed (needs a person).
 set -euo pipefail
+# Add the stack's own test/lint config here (e.g. pytest.ini, .eslintrc.json).
+gate_paths=(.claude .pre-commit-config.yaml tools/verify.sh tools/merge-gate.sh tools/merge-worktree.sh
+  tools/runner_merge.sh tools/quality tools/factory tools/git tools/guard tools/security)
+baselines=tools/quality/baseline/
 wt="$(cd "$1" && pwd)"; msg="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"  # absolute: used under git -C
 start_dir="$PWD"
 common=$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)
 repo=$(dirname "$common")
+# A worktree's edited copy of this script must not decide: main's copy takes over.
+if [ -f "$repo/tools/merge-worktree.sh" ] && ! cmp -s "${BASH_SOURCE[0]}" "$repo/tools/merge-worktree.sh"; then
+  exec bash "$repo/tools/merge-worktree.sh" "$wt" "$msg"
+fi
 # Leave the worktree first: a cwd inside it keeps a Windows lock on the dir and `worktree remove` fails.
 cd "$repo"
 br=$(git -C "$wt" branch --show-current)
@@ -27,6 +39,27 @@ br=$(git -C "$wt" branch --show-current)
 [ "$(git -C "$repo" branch --show-current)" = "main" ] || { echo "refusing: $repo is not on main"; exit 2; }
 [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "main dirty"; git -C "$repo" status --short; exit 3; }
 git -C "$wt" merge-base --is-ancestor main HEAD || { echo "base not on local main: git -C $wt merge main"; exit 2; }
+# Committed, uncommitted and untracked changes to gate files, vs main.
+gate_changes() {
+  local f added
+  {
+    git -C "$wt" -c core.quotePath=false diff --name-only --no-renames main -- "${gate_paths[@]}" || echo "(git diff failed)"
+    git -C "$wt" -c core.quotePath=false ls-files --others --exclude-standard -- "${gate_paths[@]}" || echo "(git ls-files failed)"
+  } | sort -u | while IFS= read -r f; do
+    if [[ "$f" == "$baselines"* && -f "$wt/$f" ]]; then
+      added=$(git -C "$wt" diff --numstat --no-renames main -- "$f" | cut -f1)
+      [ "$added" = 0 ] && continue # only removed lines: paid-down debt
+    fi
+    echo "$f"
+  done
+}
+changed="$(gate_changes)"
+if [ -n "$changed" ] && [ "${MERGE_ALLOW_GATE_CHANGES:-}" != 1 ]; then
+  echo "[E004] gate files differ from main -- refusing, main untouched, worktree+branch kept: $wt"
+  printf '%s\n' "$changed" | head -n 30
+  echo "needs a person: read \`git -C $wt diff main -- <file>\`, then rerun with MERGE_ALLOW_GATE_CHANGES=1"
+  exit 6
+fi
 # Commit-message rule runs before any mutation.
 if [ -f "$wt/tools/git/check_commit_msg.py" ]; then
   "${PYTHON:-python}" "$wt/tools/git/check_commit_msg.py" --branch main "$msg" || { echo "refusing: commit message rejected"; exit 2; }

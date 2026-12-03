@@ -8,7 +8,9 @@
    Everything else (not read-only) is not rewritten at all: no output. Deny rules still apply.
    Options that write files or run programs (`sort -o`, `git diff --output`, `tree -o`, `find -fprint`...)
    make a command not read-only.
-Secret files rely on the guard (~/.claude/guard/guard.py): Read() deny rules do not cover Bash `cat <secret>`.
+4. A command that names a credential path, a hidden directory in the home folder or the home folder itself gets no
+   output either: `allow` would skip the classifier, and Read() deny rules do not cover every reader (`grep`, `rg`).
+   The guard (~/.claude/guard/guard.py, G3 `secret_read`) blocks the known ones.
 """
 
 import json
@@ -40,6 +42,25 @@ FILTERS = {"head", "tail", "wc", "grep", "cat", "sort", "uniq", "cut"}
 BAD = re.compile(r"[;&`<>]|\$\(|\|\|")
 FIND_ACTIONS = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
 
+CREDENTIAL = re.compile(
+    r"""(?ix)
+    (?:^|[/\\:=]) (?:
+        \.env (?: \.(?!(?:example|sample|template|dist)$)[\w.-]+ )? $
+      | \.(?:aws|ssh|azure|kube|gnupg|docker|codex) (?:[/\\]|$)
+      | (?:\.netrc|_netrc|\.npmrc|\.pypirc|\.pgpass|\.git-credentials|\.?credentials(?:\.json)?|hosts\.yml) $
+      | id_(?:rsa|dsa|ecdsa|ed25519) $
+      | \.[^/\\]*[*?\[{]                                   # glob over hidden names: .en*
+    )
+    | \.(?:pem|key|p12|pfx) $
+    | ^(?:~|\$\{?HOME\}?|/(?:c/)?(?:home|users)/[^/]+|[a-z]:[/\\]users[/\\][^/\\]+)
+      (?: [/\\]? $ | [/\\]\.(?!claude(?:[/\\]|$)) )        # home folder itself, or a hidden entry except ~/.claude
+    """
+)
+
+
+def names_credential(words: list[str]) -> bool:
+    return any(CREDENTIAL.search(w) for w in words[1:])
+
 
 def unsafe_options(words: list[str]) -> bool:
     """Options that make an otherwise read-only command write files or run programs (checked on shlex words)."""
@@ -67,7 +88,7 @@ def read_only_segment(seg: str) -> bool:
         return False
     if words and words[0] == "rtk":
         words = words[1:]
-    if not words or unsafe_options(words):
+    if not words or unsafe_options(words) or names_credential(words):
         return False
     if words[0] == "git":
         rest = [w for w in words[1:] if not w.startswith("-")]
@@ -96,7 +117,7 @@ def read_only_pipeline(cmd: str) -> bool:
             w = shlex.split(s)
         except ValueError:
             return False
-        if not w or w[0] not in FILTERS or unsafe_options(w):
+        if not w or w[0] not in FILTERS or unsafe_options(w) or names_credential(w):
             return False
     return True
 

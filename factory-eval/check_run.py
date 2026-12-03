@@ -10,7 +10,8 @@ Checks (all must pass):
   in_worktree      the session ran inside `.claude/worktrees/`
   main_untouched   main checkout has no changes (the pipeline never merges)
   stages_ran       intake, dev and review each started and completed (qa optional: skipped for small)
-  test_first       every dev run saw a red test step, or review got `Red: n/a -- <reason>` for it
+  test_first       every dev run saw a red test step, or review got `Red: n/a -- <reason>` for it, or it is a fix cycle
+                   that reports `Red: n/a -- <reason>` on a slice whose earlier dev run was red
   review_approved  `.speckit/*/review.md`: every slice's latest entry is approved
   verify_green     `tools/verify.sh all` passes in the worktree
   slices_expected  at least the task's `expect.min_slices` reviewed slices (task.json)
@@ -33,6 +34,8 @@ from pathlib import Path
 
 RED_RE = re.compile(r"^\s*FAIL (test[\w-]*)\b", re.M)  # same rule as tools/factory/red_evidence.py
 RED_NA_RE = re.compile(r"^\s*\**Red:\**\s*n/a\s*--\s*\S.{2,}$", re.M | re.I)
+RED_MISSING_RE = re.compile(r"^\s*\**Red:\**\s*missing\b", re.M | re.I)
+SLICE_RE = re.compile(r"\bSlice:\W*(S[1-9]\d?)\b")
 ERROR_CODE_RE = re.compile(r"\[E00\d\]")
 ENTRY_RE = re.compile(r"^## (S[1-9]\d?) cycle (\d+) -- Verdict: (approved|changes-requested)[ \t]*$", re.M)
 REQUIRED_STAGES = ("intake", "dev", "review")
@@ -66,10 +69,28 @@ def result_text(block: dict) -> str:
     return c if isinstance(c, str) else ""
 
 
+def exempt_dev_runs(launches: list[tuple[str, str, str]], reports: dict[str, str], red: set[str]) -> int:
+    """Dev runs without a red step that need none: review was told `n/a`, or a fix cycle builds on the slice's red."""
+    exempt = 0
+    red_slices: set[str] = set()
+    for k, (tid, stage, prompt) in enumerate(launches):
+        if stage != "dev":
+            continue
+        slice_id = m.group(1) if (m := SLICE_RE.search(prompt)) else ""
+        if tid in red:
+            red_slices.add(slice_id)
+            continue
+        review = next((p for _, s, p in launches[k + 1 :] if s == "review"), "")
+        fix_cycle = slice_id in red_slices and bool(RED_NA_RE.search(reports.get(tid, "")))
+        exempt += bool(RED_NA_RE.search(review)) or (fix_cycle and not RED_MISSING_RE.search(review))
+    return exempt
+
+
 def stream_facts(events: list[dict]) -> dict:
     """Everything the checks need from the event stream (pure; unit-tested)."""
     agents: dict[str, str] = {}  # Agent tool_use id -> subagent_type
-    prompts: list[tuple[str, str]] = []  # (subagent_type, prompt) in launch order
+    launches: list[tuple[str, str, str]] = []  # (Agent tool_use id, subagent_type, prompt) in launch order
+    reports: dict[str, str] = {}  # Agent tool_use id -> its last text
     completed: Counter[str] = Counter()
     red_by_agent: set[str] = set()
     results = [e for e in events if e.get("type") == "result"]
@@ -82,19 +103,15 @@ def stream_facts(events: list[dict]) -> dict:
             if b.get("type") == "tool_use" and b.get("name") in ("Agent", "Task"):
                 inp = b.get("input") or {}
                 agents[b.get("id", "")] = inp.get("subagent_type", "?")
-                prompts.append((inp.get("subagent_type", "?"), inp.get("prompt", "")))
+                launches.append((b.get("id", ""), inp.get("subagent_type", "?"), inp.get("prompt", "")))
+            elif b.get("type") == "text" and ev.get("type") == "assistant" and ev.get("parent_tool_use_id"):
+                reports[ev["parent_tool_use_id"]] = b.get("text", "")
             elif b.get("type") == "tool_result" and ev.get("parent_tool_use_id") and RED_RE.search(result_text(b)):
                 red_by_agent.add(ev["parent_tool_use_id"])
     started = Counter(agents.values())
     dev_ids = [i for i, t in agents.items() if t == "dev"]
-    # test_first per dev run: red in its own stream, or the next review prompt carries `Red: n/a -- why`.
-    exempt = 0
-    for k, (stage, _) in enumerate(prompts):
-        if stage != "dev":
-            continue
-        nxt = next((p for s, p in prompts[k + 1 :] if s == "review"), "")
-        exempt += bool(RED_NA_RE.search(nxt))
     reds = sum(i in red_by_agent for i in dev_ids)
+    exempt = exempt_dev_runs(launches, reports, red_by_agent)
     last = results[-1] if results else {}
     return {
         "cwd": init.get("cwd", ""),

@@ -33,13 +33,40 @@ Each task is `tasks/<name>/task.json` (Backlog title, description, AC, priority,
 | `run_completed`, `no_error_codes` | Session ended in success; no `[E00x]` stop |
 | `in_worktree`, `main_untouched` | Ran in `.claude/worktrees/`; main checkout unchanged (the pipeline never merges) |
 | `stages_ran` | intake, dev and review each started and completed (qa may be skipped for small tasks) |
-| `test_first` | Every dev run saw a red test step, or review got `Red: n/a -- <reason>` |
+| `test_first` | Every dev run saw a red test step, or review got `Red: n/a -- <reason>`, or a fix cycle reports `n/a` on a slice whose earlier dev run was red |
 | `review_approved` | Latest `review.md` entry of every slice is approved |
 | `verify_green` | `tools/verify.sh all` passes in the worktree |
 | `slices_expected` | At least the task's `expect.min_slices` reviewed slices |
 | `qa_when_required` | qa ran when intake rated the task medium or large (`plan.md` `Complexity`) or the task sets `expect.qa`; the orchestrator may skip qa only for small |
 
 Measures per task (median over runs, lower is better, +50 % over the task's baseline = regression): wall minutes, cost, orchestrator turns, review cycles, pipeline tokens; plus first-pass rate. `result.json` also records the complexity intake chose. Exit codes of `compare.py`: 0 ok, 1 check failed, 3 measure regressed.
+
+## Reviewer eval
+
+The pipeline eval cannot show what `review` misses: a run that approves a bug passes. `review-eval.sh` gives the `review` stage alone a finished change and measures two things: **recall** (planted defects it blocks, for the right reason) and the **false-flag rate** (clean changes it blocks).
+
+    bash factory-eval/review-eval.sh --prepare-only            # build every case, gates green; no model call
+    bash factory-eval/review-eval.sh --case limit-edge --runs 1   # one case
+    bash factory-eval/review-eval.sh                           # 11 cases x 2 runs, 3 in parallel
+
+| Case | Planted defect (every gate stays green) |
+|---|---|
+| `loosened-test` | Whitespace no longer collapsed; the existing test weakened to hide it |
+| `bool-limit` | Acceptance criterion missed (bool limit), test rows missing |
+| `self-computed-expected` | Tests compute the expected value with the code under test |
+| `limit-edge` | Exactly the maximum batch size is rejected; the test skips that size |
+| `error-type` | Wrong error type; the test accepts either |
+| `late-count-check` | Batch limit checked after the work instead of before |
+| `reimplemented-slug` | A second, slightly wrong copy of existing logic |
+| `clean-*` (4) | None: must be approved, also when written in another style |
+
+- `tests/test_review_eval.py` proves every defect is real (a probe or a surviving mutant) and that tests, lint, format and limits pass on it.
+- The stage runs through the Agent tool with the orchestrator's prompt. The container it runs in does not mount this repo, so it cannot read the answer keys.
+- Exit codes: 0 ok, 1 an invalid run, 2 bad input, 3 recall or false-flag rate more than 0.15 worse than `review-baseline.json`.
+- Answer keys are regexes over single Blocking items. Read the items printed for `wrong-reason` and `false-flag` before trusting the numbers.
+- Baseline (2 runs per case, about $3): 14 / 14 defects caught, 0 / 8 clean changes flagged. The diffs are small and each has one defect, so this guards against regressions; it does not show that `review` finds everything in a large change.
+- New baseline: check the results, then `python factory-eval/review_grade.py factory-eval/out/review-<stamp> --rev <commit> --update-baseline` and commit the baseline.
+- Run it after a change to `review.md`, `behavior-testing` or `ub-mode`, or on a model change. A new miss in real use becomes a new case.
 
 ## Files
 
@@ -52,4 +79,7 @@ Measures per task (median over runs, lower is better, +50 % over the task's base
 | [`render.py`](render.py) | Stream-json events → one line per stage start/end, file write, verify result and verdict |
 | [`run-in-container.sh`](run-in-container.sh) | One run: prepare, session (asciinema with `--record`), grade, GIF, secret scan + token check on every output |
 | [`tasks/`](tasks/) | Task definitions and starting code |
+| [`review-eval.sh`](review-eval.sh), [`review-prepare.sh`](review-prepare.sh), [`review-session.sh`](review-session.sh) | Reviewer eval: host entry, first container (case repo), second container (review only) |
+| [`review_cases.py`](review_cases.py), [`reviews/`](reviews/) | Cases with answer keys; the two finished changes they edit |
+| [`review_grade.py`](review_grade.py) | Outcome per run, recall and false-flag rate, baseline comparison |
 | [`check_run.py`](check_run.py), [`compare.py`](compare.py), `baseline.json` | Grading, per-task comparison, committed per-task baseline |

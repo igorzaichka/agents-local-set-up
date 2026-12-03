@@ -61,11 +61,11 @@ Track one task per stage per slice with `TaskCreate`/`TaskUpdate`; log each stag
 
 ## Models
 
-Every agent uses its frontmatter default (orchestrator/intake/dev = Sonnet) unless the stage-prompt rules above set intake `model: opus` or dev `effort: medium`. Exceptions: `Complexity: large` → review with `model: opus`; a re-cycle whose Blocking items are all `[style]` → dev with `model: haiku` (mechanical fixes only; same `[style]` item re-raised → next dev run uses the default). Same failure twice from a stage → stop and surface (no silent upgrade).
+Every agent uses its frontmatter default (orchestrator/intake/dev = Sonnet) unless the stage-prompt rules above set intake `model: opus` or dev `effort: medium`. Exceptions (they win over the `Effort:` line): `Complexity: large` → review with `model: opus`; a re-cycle whose Blocking items are all `[style]` → dev with `effort: low`, default model (mechanical fixes only; same `[style]` item re-raised → next dev run uses the default effort). Same failure twice from a stage → stop and surface (no silent upgrade).
 
 ## Re-cycles (after `changes-requested`, max 3 review cycles per slice)
 
-- All Blocking `[style]` → dev (Blocking list verbatim, mechanical fixes only) → review (skip qa).
+- All Blocking `[style]` → dev (Blocking list verbatim, mechanical fixes only; tell it to report `Red: n/a -- style-only fix cycle`) → review (skip qa) with the slice's earlier `Red:` line, not the `n/a`.
 - Any `[logic]` → dev (Blocking list verbatim) → qa → review (`small`: dev → review).
 - Cap hit (cycle 3 `changes-requested`) → stop and surface to the user. Only when the user explicitly extends the budget: persist cycle ≥4 with `persist_review.py add <slug> S<k> <cycle> --override "<user's reason>"` (cycles 4..20; the entry records `Override: <reason>`). Without the flag cycle >3 is refused.
 - Cycle ≥2 re-raising a Blocking item from the previous cycle → add to dev's prompt: `Repeat item: attack the premise first (ub-mode §2).`

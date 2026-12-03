@@ -48,7 +48,7 @@ Source: the given file (findings issue → evidence → fix, usually under `## H
 ## new
 
 1. cwd must be a git repo without `.claude/agents/orchestrator.md` (factory exists → refuse, suggest `sync`). This agent file itself is already present; keep it.
-2. Copy the template into cwd without clobbering: `cp -rn <template>/. .` (keep paths). Merge `.gitignore` entries into an existing one. Skip the template `README.md` unless the repo has none.
+2. Guard first: `.claude/hooks/guard.sh` blocks every call once it is in place without a guard. No `tools/guard/guard.py` here → `mkdir -p tools` and `cp -rn <template>/../../claude/guard <template>/../../claude/security tools/`. Then copy the template into cwd without clobbering: `cp -rn <template>/. .` (keep paths). Merge `.gitignore` entries into an existing one. Skip the template `README.md` unless the repo has none.
 3. Detect the stack from manifests/lockfiles/CI (never read `.env`): language, build/test/format commands, source/test globs, project name, existing task-ID prefix. Fill slots per the template README "Instantiate" step 2 from evidence and the request's hints only. Unknown → leave the slot and list it; never guess commands or paths.
 4. Optional parts (OpenCode, Codex, quality tooling, Backlog.md) not requested/detected → remove the matching files, steps and README rows exactly as the README says; otherwise keep.
 5. Add the short `AGENTS.md` (+ `CLAUDE.md` = `@AGENTS.md`) naming `tools/verify.sh` and the pipeline, plus the vault pointer line only if env `VAULT_DIR` is set (README step 3). Existing `AGENTS.md` → append only.

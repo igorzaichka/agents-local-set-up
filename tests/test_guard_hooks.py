@@ -54,11 +54,13 @@ class GuardHooks(unittest.TestCase):
         (self.repo / ".claude").mkdir()
         (self.repo / ".claude" / "settings.json").write_text('{"x": "tools/guard/guard.py"}', encoding="utf-8")
 
-    def sh(self, script, phase):
-        r = subprocess.run(
+    def sh_run(self, script, phase):
+        return subprocess.run(
             [BASH, script.as_posix(), phase], input=PAYLOAD, cwd=self.repo, env=self.env, capture_output=True, text=True
         )
-        return r.returncode
+
+    def sh(self, script, phase):
+        return self.sh_run(script, phase).returncode
 
     def node(self, plugin, name):
         mjs = self.tmp / "plugin.mjs"
@@ -94,6 +96,28 @@ class GuardHooks(unittest.TestCase):
         stub(self.repo / "tools" / "guard" / "guard.py", 1)
         self.assertEqual(self.sh(TMPL_SH, "pre"), 2)
         self.assertEqual(self.sh(TMPL_SH, "post"), 0)
+
+    @unittest.skipUnless(BASH, "bash missing")
+    def test_template_sh_without_any_guard_fails_closed(self):
+        r = self.sh_run(TMPL_SH, "pre")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("claude/guard", r.stderr)  # says how to install it
+        self.assertEqual(self.sh(TMPL_SH, "post"), 0)
+
+    @unittest.skipUnless(BASH, "bash missing")
+    def test_template_sh_uses_user_guard_when_project_has_none(self):
+        for rc in (0, 2, 1):
+            stub(self.home / ".claude" / "guard" / "guard.py", rc)
+            with self.subTest(rc=rc):
+                self.assertEqual(self.sh(TMPL_SH, "pre"), 2 if rc else 0)
+
+    @unittest.skipUnless(BASH, "bash missing")
+    def test_template_sh_leaves_wired_user_guard_to_its_own_hook(self):
+        stub(self.home / ".claude" / "guard" / "guard.py", 2)
+        (self.home / ".claude" / "settings.json").write_text(
+            '{"command": "bash ~/.claude/hooks/guard.sh pre"}', encoding="utf-8"
+        )
+        self.assertEqual(self.sh(TMPL_SH, "pre"), 0)
 
     @unittest.skipUnless(BASH, "bash missing")
     def test_template_sh_passes_verdicts(self):

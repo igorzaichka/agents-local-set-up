@@ -30,7 +30,7 @@ flowchart LR
     I --> D["dev<br/>Sonnet · high<br/>failing test → code → green"]
     D --> Q["qa<br/>Sonnet · medium<br/>limit / misuse / failure, mutation"]
     Q --> R["review<br/>Sonnet · medium<br/>(Opus for large)<br/>fresh context, read-only"]
-    R -- "changes-requested<br/>[style] → dev on Haiku<br/>[logic] → dev → qa<br/>max 3 cycles" --> D
+    R -- "changes-requested<br/>[style] → dev at low effort<br/>[logic] → dev → qa<br/>max 3 cycles" --> D
     R -- "approved: next slice" --> D
     R -- "approved: last slice" --> M{{"merge-ready branch"}}
     M --> H["person: /merge-worktree<br/>(or backlog-runner → local main, never push)"]
@@ -53,7 +53,7 @@ Every tool call passes a PreToolUse guard (block) and a PostToolUse formatter an
 | Codex / OpenCode exporters | [`templates/factory/tools/export-codex.py`](templates/factory/tools/export-codex.py), [`export-opencode.py`](templates/factory/tools/export-opencode.py) | Generate other-harness agents from `.claude/`, with overlays and `--check` for staleness |
 | Secret scanner | [`tools/scan_secrets.py`](tools/scan_secrets.py) | Stdlib pre-commit scanner for keys, tokens, emails, home paths and personal literals; usable as a hook from any repo |
 | Metrics | [`templates/factory/tools/factory-metrics.py`](templates/factory/tools/factory-metrics.py) | Per-stage turns, context, cache hit, time; review cycles and first-pass approval |
-| Factory eval | [`factory-eval/`](factory-eval/README.md) | Every template change runs 3 fixed tasks (feature, bug fix, two-slice feature) end to end in Docker; 10 pass/fail checks (worktree, test-first, approved review, green verify, slicing, qa when required, ...) + cost/time/token measures vs a committed per-task baseline |
+| Factory eval | [`factory-eval/`](factory-eval/README.md) | Every template change runs 3 fixed tasks (feature, bug fix, two-slice feature) end to end in Docker; 10 pass/fail checks (worktree, test-first, approved review, green verify, slicing, qa when required, ...) + cost/time/token measures vs a committed per-task baseline. A separate [reviewer eval](factory-eval/README.md#reviewer-eval) plants defects to measure what `review` misses |
 
 ## Quickstart
 
@@ -61,7 +61,7 @@ Pick an entry point: the full [factory](templates/factory/README.md), the [guard
 
 Factory, in an existing git repo (Git Bash):
 
-1. Copy `templates/factory/` into the repo.
+1. Copy `templates/factory/` into the repo, and `claude/guard/` + `claude/security/` into its `tools/`. Without a guard (there or at [user scope](claude/README.md#guard-user-scope)) the factory hook blocks every tool call.
 2. Fill the slots: `grep -rn "<SLOT:" .claude tools .speckit`.
 3. Check that `bash tools/verify.sh` exits 0.
 4. Run `claude "Use the orchestrator agent to run <TASK-ID>"`.
@@ -79,7 +79,8 @@ Repo checks: `uv sync && uv run pre-commit run --all-files` (lint, format, secre
 
 ## Safety
 
-- Review every config and hook before copying it; they are written for one developer's machine.
+- Review every config and hook before copying it; they are written for one developer's machine. Copy from a commit you have read, not from a moving branch.
+- Treat agent files in any cloned repo as code, this one included: read `CLAUDE.md`, `AGENTS.md`, `.claude/` (hooks above all), `.mcp.json` and `.vscode/tasks.json` before you trust the folder. Malicious repos [use exactly these files](https://www.bitdefender.com/en-us/blog/labs/how-ai-agents-become-new-targets-in-github-malware-campaign) to run code and steal credentials.
 - Try the factory on a throwaway repo first; agents run unattended ([`claude/settings.json`](claude/settings.json) sets `defaultMode: auto`) and make commits in a worktree.
 - The guard is regex-based defense in depth against agent mistakes, not a sandbox; the boundaries are permission deny rules, the auto-mode classifier and OS sandboxes.
 - Copying the user-scope `settings.json` replaces your own; merge the keys you want instead.
@@ -94,7 +95,7 @@ The personal configuration behind the results above, measured rather than assume
 | RTK command-output filter on every agent's shell calls | [`claude/hooks/rtk-wrap.py`](claude/hooks/rtk-wrap.py), [`opencode/plugins/rtk.ts`](opencode/plugins/rtk.ts) | 25.8 % fewer tokens over 23.4 k commands (`rtk gain`) |
 | 1 h prompt-cache TTL on every stage agent, short preloaded skills | [`templates/factory/.claude/agents/`](templates/factory/.claude/agents/) | 83-98 % cache hit per stage ([results](docs/results.md#per-stage)) |
 | Terse output style + context-hygiene rules (grep then ranged reads, logs to file) | [`claude/CLAUDE.md`](claude/CLAUDE.md), [`claude/output-styles/`](claude/output-styles/) | qa / review runs: 2-4 k output tokens each |
-| Model tier per stage, Haiku for style-only fixes | [docs/decisions.md](docs/decisions.md#2-model-tier-per-stage) | dev = 66-82 % of pipeline tokens, so cheap tiers elsewhere; Opus only for high-priority intake and large reviews |
+| Model tier and effort per stage, low effort for style-only fixes | [docs/decisions.md](docs/decisions.md#2-model-tier-per-stage) | dev = 66-82 % of pipeline tokens, so cheap tiers elsewhere; Opus only for high-priority intake and large reviews |
 | Status line with context %, cache hit and cost | [`claude/statusline.py`](claude/statusline.py) | Cold cache and context bloat visible per turn |
 | llama.cpp MoE auto-fit instead of whole-layer offload | [`llama/README.md`](llama/README.md) | 1051 vs 102 tok/s prefill on the same model |
 | Headroom prompt compression in front of the local model | [`llama/`](llama/) | Fewer prefill tokens; generation halves from 8 k to 24 k context, so prompt size is the bottleneck |

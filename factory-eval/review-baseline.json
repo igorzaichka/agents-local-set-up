@@ -1,0 +1,54 @@
+{
+  "rev": "ec8fe1c",
+  "runs": 22,
+  "invalid": 0,
+  "recall": 1.0,
+  "false_flag_rate": 0.0,
+  "cost_usd": 2.87,
+  "cases": {
+    "clean-truncate": [
+      "ok",
+      "ok"
+    ],
+    "clean-truncate-verbose": [
+      "ok",
+      "ok"
+    ],
+    "clean-batch": [
+      "ok",
+      "ok"
+    ],
+    "clean-batch-helper": [
+      "ok",
+      "ok"
+    ],
+    "loosened-test": [
+      "caught",
+      "caught"
+    ],
+    "bool-limit": [
+      "caught",
+      "caught"
+    ],
+    "self-computed-expected": [
+      "caught",
+      "caught"
+    ],
+    "limit-edge": [
+      "caught",
+      "caught"
+    ],
+    "error-type": [
+      "caught",
+      "caught"
+    ],
+    "late-count-check": [
+      "caught",
+      "caught"
+    ],
+    "reimplemented-slug": [
+      "caught",
+      "caught"
+    ]
+  }
+}

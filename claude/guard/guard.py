@@ -26,6 +26,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -124,6 +127,223 @@ def _strip_heredocs(cmd: str) -> str:
     return "\n".join(out)
 
 
+# --- Command parsing for rules a regex over the raw text cannot express (secret_read, push_main). ---
+OPERATORS = set(";|&()<>\n")
+PREFIXES = {"rtk", "bypass", "proxy", "sudo", "env", "command", "time", "exec", "nohup", "xargs"}
+PREFIXES |= {"{", "!", "if", "then", "elif", "else", "while", "until", "do"}
+ENV_VALUE_OPTS = {"-u", "--unset", "-C", "--chdir"}
+REMOTE_SHELLS = {"docker", "podman", "kubectl", "ssh", "wsl"}  # `docker exec api env` dumps that environment
+SHELLS = {"bash", "sh", "zsh", "dash"}
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
+SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+# `git -C dir -c k=v push` -> `git push`, so the taxonomy regexes see the subcommand.
+GIT_GLOBALS = re.compile(
+    r"\bgit(?:\s+(?:-[cC]\s+(?:'[^']*'|\"[^\"]*\"|[^\s;|&]+)|--(?:git-dir|work-tree|namespace)(?:=|\s+)[^\s;|&]+"
+    r"|--no-pager|--paginate|--bare|-[pP](?=\s)))+(?=\s)"
+)
+GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+PUSH_VALUE_OPTS = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+MAIN_BRANCHES = {"main", "master"}
+
+
+def _segments(cmd: str, depth: int = 0) -> list[list[str]]:
+    """Simple commands of a shell line as unquoted word lists; `sh -c '...'` and `$(...)` bodies are included."""
+    cmd = _strip_heredocs(cmd)
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars="".join(OPERATORS))
+        lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+        tokens = list(lex)
+    except ValueError:  # unbalanced quotes: crude split, still scanned
+        tokens = [t.strip("'\"") for t in re.split(r"([;|&()<>\n])|\s+", cmd) if t]
+    segments: list[list[str]] = [[]]
+    nested: list[str] = []
+    it = iter(tokens)
+    for t in it:
+        if t and set(t) <= OPERATORS:
+            if ">" in t and "(" not in t:  # output target: written, not read; drop it and a leading fd number
+                next(it, None)
+                if len(segments[-1]) > 1 and re.fullmatch(r"\d", segments[-1][-1]):
+                    segments[-1].pop()
+            elif set(t) != {"<"}:  # an input redirection keeps its file in the same command
+                segments.append([])
+            continue
+        segments[-1].append(t)
+        nested += [a or b for a, b in SUBSTITUTION.findall(t)]
+    out = [w for seg in segments if (w := _unprefix(seg))]
+    for words in out:
+        if _name(words[0]) in SHELLS:
+            nested += [b for a, b in zip(words, words[1:], strict=False) if re.fullmatch(r"-[a-z]*c", a)]
+        elif _name(words[0]) in REMOTE_SHELLS:  # `ssh host 'cmd | cmd'`, `docker exec c sh -c 'cmd'`
+            nested += [w for w in words[1:] if " " in w]
+    if depth < 3:
+        for body in nested:
+            out += _segments(body, depth + 1)
+    return out
+
+
+def _unprefix(words: list[str]) -> list[str]:
+    """Drop leading `VAR=x`, `rtk`, `sudo`, `env -u X`, `do`, ... so words[0] is the program; a bare `env` stays."""
+    i, env = 0, False
+    while i < len(words):
+        if words[i] in PREFIXES:
+            env = words[i] == "env"
+        elif env and words[i].startswith("-"):
+            i += words[i] in ENV_VALUE_OPTS
+        elif not ASSIGNMENT.match(words[i]):
+            break
+        i += 1
+    return words[i:] or (["env"] if env else words[-1:])
+
+
+def _name(word: str) -> str:
+    return re.split(r"[/\\]", word)[-1].lower().removesuffix(".exe")
+
+
+def _read_operands(words: list[str], spec: dict) -> list[str]:
+    """Words of a reader command that can name a file it reads (search patterns and excludes are text)."""
+    name = _name(words[0])
+    takes_value = set(spec["value_options"].get(name, []))
+    pattern_pending = name in spec["pattern_first"]
+    paths: list[str] = []
+    args = iter(words[1:])
+    for a in args:
+        if a in ("-e", "--regexp", "--expression") and name in spec["pattern_first"]:
+            next(args, None)
+            pattern_pending = False
+        elif a in ("-f", "--file") and name in spec["pattern_first"]:
+            paths.append(next(args, ""))
+            pattern_pending = False
+        elif a in ("-g", "--glob", "--iglob"):
+            glob = next(args, "")
+            paths += [] if glob.startswith("!") else [glob]
+        elif a in takes_value:
+            next(args, None)
+        elif a.startswith("-") and len(a) > 1:
+            paths += [a.split("=", 1)[1]] if "=" in a and not a.startswith("--exclude") else []
+        elif pattern_pending:
+            pattern_pending = False
+        else:
+            paths.append(a)
+    return paths[:-1] if name == "cp" and len(paths) > 1 else paths  # cp: the last operand is written, not read
+
+
+def _reads_secret(cmd: str, spec: dict) -> bool:
+    """A reader command names a credential path."""
+    return any(
+        re.search(rx, path)
+        for words in _segments(cmd)
+        if _name(words[0]) in spec["readers"]
+        for path in _read_operands(words, spec)
+        for rx in spec["paths"]
+    )
+
+
+def _dumps_env(cmd: str) -> bool:
+    """`env` / `printenv` without a program or variable name, here or as the command of a remote shell."""
+    for words in _segments(cmd):
+        name, args = _name(words[0]), [w for w in words[1:] if not w.startswith("-")]
+        if name in ("env", "printenv") and not args:
+            return True
+        if name in REMOTE_SHELLS and words[-1] in ("env", "printenv"):
+            return True
+    return False
+
+
+def _git_out(cwd: Path, *args: str) -> str:
+    try:
+        r = subprocess.run(
+            [shutil.which("git") or "git", "-C", str(cwd), *args], capture_output=True, text=True, timeout=3
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _switch_target(args: list[str]) -> str:
+    """Branch checked out by `git switch|checkout <args>` ('' = files only or unclear)."""
+    for a, b in zip(args, args[1:], strict=False):
+        if a in ("-c", "-C", "-b", "-B", "--create", "--orphan"):
+            return b
+    names = [a for a in args if not a.startswith("-")]
+    return "" if "--" in args or len(names) != 1 else names[0]
+
+
+def _pushes_main(cmd: str, cwd: str) -> str:
+    """Why a `git push` in this command line reaches main without a literal `push ... main` ('' = it does not).
+
+    The branch comes from the repo the push runs in (`cd`, `-C`, an earlier `git switch` are followed). A push whose
+    branch cannot be resolved counts as main: naming the branch is always possible."""
+    here, switched = Path(cwd or "."), ""
+    for words in _segments(cmd):
+        if words[0] in ("cd", "Set-Location", "pushd") and len(words) > 1:
+            here, switched = here / Path(words[1]).expanduser(), ""
+            continue
+        if _name(words[0]) != "git":
+            continue
+        repo, push_default, i = here, "", 1
+        while i < len(words) and words[i].startswith("-"):
+            value = words[i + 1] if words[i] in GIT_VALUE_OPTS and i + 1 < len(words) else ""
+            if words[i] == "-C":
+                repo = repo / Path(value).expanduser()
+            elif words[i] == "-c" and value.lower().startswith("push.default="):
+                push_default = value.split("=", 1)[1]
+            i += 2 if words[i] in GIT_VALUE_OPTS else 1
+        sub, args = (words[i], words[i + 1 :]) if i < len(words) else ("", [])
+        if sub in ("switch", "checkout"):
+            switched = _switch_target(args) or switched
+        elif sub == "push":
+            why = _push_target_is_main(args, repo, push_default, switched)
+            if why:
+                return why
+    return ""
+
+
+def _push_operands(args: list[str]) -> list[str]:
+    operands: list[str] = []
+    it = iter(args)
+    for a in it:
+        if a in PUSH_VALUE_OPTS:
+            next(it, None)
+        elif not a.startswith("-"):
+            operands.append(a)
+    return operands
+
+
+def _push_target_is_main(args: list[str], repo: Path, push_default: str, switched: str) -> str:
+    flags = {a for a in args if a.startswith("-")}
+    if flags & {"--all", "--branches", "--mirror"}:
+        return "pushes every branch, main included"
+    refspecs = _push_operands(args)[1:]  # [0] = remote
+    if not refspecs and "--tags" in flags:
+        return ""
+    unclear = "current branch is main or unknown; name the branch: git push origin <branch>"
+
+    def current_is_main() -> bool:
+        branch = switched or _git_out(repo, "symbolic-ref", "--short", "HEAD")
+        return not branch or branch in MAIN_BRANCHES
+
+    for spec in refspecs:
+        dst = spec.lstrip("+").split(":")[-1].removeprefix("refs/heads/")
+        if not dst or "*" in dst:
+            return "refspec matches main"
+        if dst in MAIN_BRANCHES:
+            return "refspec names main"
+        if (dst in ("HEAD", "@") or "$" in dst or "`" in dst) and current_is_main():
+            return unclear
+    if refspecs:
+        return ""
+    mode = push_default or _git_out(repo, "config", "push.default")
+    if mode == "matching":
+        return "push.default=matching pushes main"
+    if current_is_main():
+        return unclear
+    if mode in ("upstream", "tracking") and not switched:
+        upstream = _git_out(repo, "rev-parse", "--abbrev-ref", "@{upstream}")
+        if upstream.split("/")[-1] in MAIN_BRANCHES:
+            return "the upstream of this branch is main"
+    return ""
+
+
 def _stage_write(tool: str, tool_input: dict, root: Path, rules: dict) -> str:
     """Why a read-only stage's call writes outside its allowed paths ('' = fine)."""
     allowed = rules.get("allowed_write_globs", [])
@@ -155,7 +375,13 @@ def _stage_write(tool: str, tool_input: dict, root: Path, rules: dict) -> str:
 
 
 def check_input(  # noqa: C901
-    tool: str, tool_input: dict, root: Path, taxonomy: list[dict], scanner: Scanner, agent_type: str = ""
+    tool: str,
+    tool_input: dict,
+    root: Path,
+    taxonomy: list[dict],
+    scanner: Scanner,
+    agent_type: str = "",
+    cwd: str = "",
 ) -> list[Violation]:
     out: list[Violation] = []
     for cat in taxonomy:
@@ -173,10 +399,15 @@ def check_input(  # noqa: C901
             continue
         if tool in BASH_TOOLS:
             cmd = tool_input.get("command", "")
-            for pat in rules.get("bash", []):
-                if re.search(pat, cmd, re.I if pat.startswith("(?i)") else 0):
-                    out.append(v("command matches policy"))
-                    break
+            texts = {cmd, GIT_GLOBALS.sub("git", cmd)}
+            if any(re.search(pat, text) for pat in rules.get("bash", []) for text in texts):
+                out.append(v("command matches policy"))
+            elif rules.get("env_dump") and _dumps_env(cmd):
+                out.append(v("command prints the whole environment"))
+            elif rules.get("secret_read") and _reads_secret(cmd, rules["secret_read"]):
+                out.append(v("command reads a credential file"))
+            elif rules.get("push_main") and (why := _pushes_main(cmd, cwd)):
+                out.append(v(why))
         if tool in WRITE_TOOLS:
             raw = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
             if raw:
@@ -268,7 +499,9 @@ def evaluate(
     tool_input = payload.get("tool_input") or {}
     root = find_root(payload.get("cwd", ""))
     if phase == "pre":
-        violations = check_input(tool, tool_input, root, taxonomy, scanner, payload.get("agent_type") or "")
+        violations = check_input(
+            tool, tool_input, root, taxonomy, scanner, payload.get("agent_type") or "", payload.get("cwd") or ""
+        )
         blocking = [v for v in violations if v.action == "block"]
         if blocking:
             lines = [f"[guard] BLOCKED {v.category} {v.name}: {v.detail}" for v in blocking]
