@@ -69,4 +69,4 @@ maintaining two copies.
 - Config under `claude/`, `codex/`, `opencode/`, `ollama/` mirrors live files; re-copy
   from the source path given in each folder's README.
 - Shared llama.cpp + Headroom host scripts and docs live in `llama/`; OpenCode is a client. Host scripts are maintained here.
-- Template changes (`templates/factory/`): unit tests first, then before release `bash factory-eval/eval.sh` (needs Docker + `CLAUDE_CODE_OAUTH_TOKEN`); every check must pass, and a measure regression or a baseline update is called out in the change. See `factory-eval/README.md`.
+- Template changes (`templates/factory/`): unit tests first, then before release `bash factory-eval/eval.sh` (needs Docker + `CLAUDE_CODE_OAUTH_TOKEN`); every check must pass, and a measure regression or a baseline update is called out in the change. After changing `templates/factory/tools/sandbox/`, run `bash factory-eval/sandbox-eval.sh` (needs Docker; no token). See `factory-eval/README.md`.

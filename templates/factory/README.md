@@ -40,6 +40,7 @@ Claude Code is the source of truth. OpenCode and Codex support is generated only
 | `tools/quality/` | Slot: pinned crapper/dryer/mutator Docker image + `gate.py` ratchet vs `baseline/` (new/worse = FAIL; `QUALITY_UPDATE=1` shrinks only) |
 | `tools/merge-worktree.sh` | Squash-merge a worktree branch into the repo that owns it (from git common dir); refuses target not on main, dirty main, wrong base, bad commit message; normalises changelog, commits pending work, runs optional `tools/merge-gate.sh` (red or rewriting files = refuse; env `MERGE_GATE_MISSING` = steps the tree stamp does not prove), retries worktree removal on Windows locks. Refuses (exit 6) a branch that edits gate files (`gate_paths`: verify runner, merge scripts, `tools/quality/`, `.claude/`, ...) unless a person sets `MERGE_ALLOW_GATE_CHANGES=1`; baselines may only lose lines |
 | `tools/runner_merge.sh` | One-shot runner merge: `persist_review check` → wip commit → merge main → changelog normalise → verify only if main changed → `merge-worktree.sh` → state/cost rows + leftover-dir prune. Exit 5 conflict, 4 red, 2 precondition |
+| [`tools/sandbox/`](tools/sandbox/README.md) | Optional container launcher: runs `backlog-runner` unattended in Docker (isolated clone in a volume, egress through an allowlist proxy, no host mounts); a person fetches the result with `fetch.sh`. Nothing else depends on it |
 | `tools/prune-worktrees.sh` | Prune stale `.claude/worktrees/` entries: dry-run default, `--apply`; removes only clean worktrees whose branch adds nothing to main (ancestor or squash-merged), empty orphan dirs, contained branches; `--min-age-hours` keeps live ones; lists the rest as HUMAN |
 | `tools/factory/` | `persist_review.py` (append-only `review.md` log, cycle cap + `--override`), `changelog_normalize.py` (merge duplicate `###` groups), `to_lf.py` (LF on write), `tree_stamp.py` (tree-hash proof that `verify.sh all` passed; `missing` lists the gate steps still to run), `red_evidence.py` (test-first proof for one dev run, from its transcript) |
 | `tools/git/check_commit_msg.py` | Commit-message rule (non-empty subject on main, no AI attribution); wire as commit-msg hook |
@@ -60,6 +61,8 @@ Not in this folder: the guard (`claude/guard/` + `claude/security/` of this repo
 
 **Warning:** `opencode-eval` runs `opencode run --auto`, which skips every permission prompt, and local models follow injected instructions easily (from task text, files, tool output). Run it only in a throwaway worktree or container, on a trusted backlog.
 
+**Unattended runs:** on the host, `claude --agent backlog-runner` acts with your own user's rights; the guard and deny rules check single commands but do not limit what a command can reach. That stays the normal way. For runs you do not watch, [`tools/sandbox/`](tools/sandbox/README.md) is an option that runs it in a container; read its limits first.
+
 ## Instantiate
 
 1. Copy `claude/guard/` and `claude/security/` into the project's `tools/`, then `templates/factory/` into the project root (keep paths). Add the stack's own test/lint config to `gate_paths` in `tools/merge-worktree.sh`.
@@ -72,6 +75,7 @@ Not in this folder: the guard (`claude/guard/` + `claude/security/` of this repo
    - Backlog: `<SLOT:task-prefix>` in `backlog/config.yml` and the orchestrator's ID regex; `GOAL.md`; `docs/limits.md` example rows; `<SLOT:limits-source>` in `tools/quality/limits_check.py` + `verify.sh` limits scope.
    - OpenCode (optional): `FORMATTERS` in `tools/export-opencode.py`, then `python tools/export-opencode.py`.
    - Codex (optional): review `tools/codex/agents.json`, then `python tools/export-codex.py`; see [setup and limits](tools/codex/README.md), configure `.codex/factory.json`, and review project hooks with `/hooks`.
+   Optional: not running the backlog-runner unattended in Docker → delete `tools/sandbox/`. Using it → fill its Dockerfile toolchain slot and check with `bash tools/sandbox/run.sh --check` ([README](tools/sandbox/README.md)).
    Not using Backlog.md → delete `backlog/`, `backlog-runner.md` and the Backlog sections of orchestrator/pipeline-stage.
 3. Add a short `AGENTS.md` (+ `CLAUDE.md` = `@AGENTS.md`) naming `tools/verify.sh` and the pipeline. Optional, if you keep a cross-project knowledge vault: set env `VAULT_DIR` to its root and add the pointer line `Cross-project knowledge: $VAULT_DIR/INDEX.md (read-only; propose via inbox/).` (repos where `CLAUDE.md` = `@AGENTS.md`: put it in `AGENTS.md`). No `VAULT_DIR` → skip; backlog-runner then writes no vault proposals.
 4. Check: `bash tools/verify.sh` exits 0 on a clean checkout; run one small feature

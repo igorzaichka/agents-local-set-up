@@ -50,6 +50,7 @@ Every tool call passes a PreToolUse guard (block) and a PostToolUse formatter an
 | Guard hook | [`claude/guard/`](claude/guard/), [`claude/hooks/guard.sh`](claude/hooks/guard.sh) | Deterministic tool-call classifier with a Llama Guard-style taxonomy (G1-G9): destructive commands, push to main, secret exposure, exfiltration, protected-path writes, prompt injection in tool output, writes by read-only stages |
 | Local LLM serving | [`llama/`](llama/) | llama.cpp on loopback + Headroom (token auth, prompt compression, priority queue) for local and LAN clients |
 | Benchmark | [`opencode/bench/`](opencode/bench/) | Speed (prefill/gen tok/s) and task pass-rate A/B for local models |
+| Container launcher | [`templates/factory/tools/sandbox/`](templates/factory/tools/sandbox/README.md) | Optional: runs `backlog-runner` unattended in a Docker container with an allowlist proxy; a person fetches the result. Tested by [`factory-eval/sandbox-eval.sh`](factory-eval/README.md#sandbox-eval) |
 | Codex / OpenCode exporters | [`templates/factory/tools/export-codex.py`](templates/factory/tools/export-codex.py), [`export-opencode.py`](templates/factory/tools/export-opencode.py) | Generate other-harness agents from `.claude/`, with overlays and `--check` for staleness |
 | Secret scanner | [`tools/scan_secrets.py`](tools/scan_secrets.py) | Stdlib pre-commit scanner for keys, tokens, emails, home paths and personal literals; usable as a hook from any repo |
 | Metrics | [`templates/factory/tools/factory-metrics.py`](templates/factory/tools/factory-metrics.py) | Per-stage turns, context, cache hit, time; review cycles and first-pass approval |
@@ -68,7 +69,7 @@ Factory, in an existing git repo (Git Bash):
 
 Details and the optional OpenCode/Codex exports: [templates/factory/README.md](templates/factory/README.md#instantiate).
 
-Requirements: Windows 11 (Bash via Git for Windows; most parts also run on Linux/macOS), [Claude Code](https://code.claude.com/docs), Python ≥ 3.11 with [uv](https://docs.astral.sh/uv/), [Backlog.md](https://github.com/MrLesk/Backlog.md). Optional: Docker, [RTK](https://github.com/rtk-ai/rtk), OpenCode 1.x, Codex CLI; for local models an NVIDIA GPU with 8 GB VRAM (tested on RTX 4060) + 32 GB RAM, llama.cpp CUDA build, Headroom 0.41 ([llama/README.md](llama/README.md)).
+Requirements: Windows 11 (Bash via Git for Windows; most parts also run on Linux/macOS), [Claude Code](https://code.claude.com/docs), Python ≥ 3.11 with [uv](https://docs.astral.sh/uv/), [Backlog.md](https://github.com/MrLesk/Backlog.md). Optional: Docker (also for the [eval](factory-eval/README.md) and the unattended [container launcher](templates/factory/tools/sandbox/README.md)), [RTK](https://github.com/rtk-ai/rtk), OpenCode 1.x, Codex CLI; for local models an NVIDIA GPU with 8 GB VRAM (tested on RTX 4060) + 32 GB RAM, llama.cpp CUDA build, Headroom 0.41 ([llama/README.md](llama/README.md)).
 
 Repo checks: `uv sync && uv run pre-commit run --all-files` (lint, format, secret scan, link check) and `uv run python -m unittest discover -s tests` (template invariants, guard, scanner, exporters, metrics).
 

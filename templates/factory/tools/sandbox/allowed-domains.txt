@@ -1,0 +1,11 @@
+# Hosts the sandbox may reach: HTTPS (443) and HTTP (80). One per line; `.example.com` = it and all subdomains.
+# Everything else is denied and listed at the end of each run. The file is baked into the proxy image: edit, rerun.
+# Each host here is a way out for the token and the source code: allow only what the run needs.
+api.anthropic.com
+registry.npmjs.org
+# Package registries: uncomment what the project's gates download at run time (prefer installing in the Dockerfile).
+#pypi.org
+#files.pythonhosted.org
+#proxy.golang.org
+#index.crates.io
+#static.crates.io

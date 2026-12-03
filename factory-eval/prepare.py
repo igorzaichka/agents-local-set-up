@@ -122,8 +122,10 @@ def main(src: Path, dst: Path, task_name: str) -> int:
         print("unfilled functional slots:\n" + "\n".join(code), file=sys.stderr)
         return 1
     # Prose (agents, skills, templates, docs, comments): known slots filled, the rest -> "n/a (demo)".
+    # tools/sandbox/Dockerfile keeps its toolchain slot: sandbox-eval.sh fills it the way a user would.
+    keep = dst / "tools" / "sandbox" / "Dockerfile"
     for p in dst.rglob("*"):
-        if p.is_file() and ".git" not in p.parts and "<SLOT:" in p.read_text("utf-8", "ignore"):
+        if p != keep and p.is_file() and ".git" not in p.parts and "<SLOT:" in p.read_text("utf-8", "ignore"):
             fill(p, SLOTS, leftovers=True)
 
     run("git", "init", "-q", "-b", "main", cwd=dst)

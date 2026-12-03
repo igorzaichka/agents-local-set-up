@@ -68,13 +68,34 @@ The pipeline eval cannot show what `review` misses: a run that approves a bug pa
 - New baseline: check the results, then `python factory-eval/review_grade.py factory-eval/out/review-<stamp> --rev <commit> --update-baseline` and commit the baseline.
 - Run it after a change to `review.md`, `behavior-testing` or `ub-mode`, or on a model change. A new miss in real use becomes a new case.
 
+## Sandbox eval
+
+[`sandbox-eval.sh`](sandbox-eval.sh) proves the optional container launcher [`templates/factory/tools/sandbox/`](../templates/factory/tools/sandbox/README.md) on the eval repo `slugkit`. It builds slugkit from this checkout, fills the launcher's Dockerfile toolchain slot with ruff (pinned as in `Dockerfile` here), and plants an ignored `.env` and an untracked file.
+
+    bash factory-eval/sandbox-eval.sh                 # no model call, no token; a few minutes, more on the first image build
+    bash factory-eval/sandbox-eval.sh --live          # also one real unattended run of DEMO-001 (token, costs money)
+
+Default mode, one `PASS` or `FAIL <name>` line per check, exit 1 on any `FAIL`:
+
+- `run.sh --check` is green: the toolchain is in the image.
+- `run.sh --shell` with a script on stdin asserts the isolation from inside: non-root, no capabilities, no new privileges, pids limit, no remote, no `.env` or untracked file, no Docker socket, no token in the environment (a fake token is exported on the host to prove none is passed), proxy variables set, git identity passed, denied hosts denied (HTTPS, HTTP, raw IP), direct egress fails, an allowed host reachable.
+- A runner merge without a model: worktree, a small tested change, `tools/verify.sh all`, the project's own `tools/merge-worktree.sh` inside the container.
+- `fetch.sh` leaves host `main` and the tree alone; `--apply` fast-forwards `main` and keeps the untracked file; a second `--apply` reports nothing new.
+- A rerun resumes (home and work persist) and fast-forwards the sandbox when host `main` moved; a second run under the same name is refused while one runs; proxy and network are removed on exit.
+- A gate-file change is refused inside (exit 6) and by `fetch.sh --apply` (exit 6); with `MERGE_ALLOW_GATE_CHANGES=1` it applies.
+- Host and sandbox diverged: the run is refused (exit 2). `--remove` refuses unfetched work (exit 2), then deletes the volume once the work is fetched.
+
+`--live` has been run once (`slugify`, 2026-12-03): task merged inside, applied on the host, all gates green, 1.8 min, about $0.60. It runs `run.sh` with a prompt naming DEMO-001 on a second sandbox, then `fetch.sh --apply`, then grades: a commit naming DEMO-001 on host `main`, the Backlog task Done, every slice's latest review entry approved, `tools/verify.sh all` green on the new `main` (inside, via `--check`), and the token value absent from the logs and from git history. It prints wall minutes and cost taken from the stream-json log. The run is unattended and can fail on model behaviour; read the log before judging the launcher.
+
+Docker objects are named `factory-sandbox-sbxeval-<stamp>*`; a trap removes them and the prepare container on exit, nothing else. The `factory-eval` image stays unless the run had to build it. Output goes to `out/sandbox-<stamp>/` (the eval repo, logs).
+
 ## Files
 
 | File | Role |
 |---|---|
 | [`eval.sh`](eval.sh) | Host entry: build image, N fresh containers, compare |
 | [`Dockerfile`](Dockerfile) | Claude Code 2.1.326, Backlog.md 1.54.0, ruff, asciinema, agg (pinned); non-root; HOME outside `/home` |
-| [`prepare.py`](prepare.py), [`project/`](project/) | Eval repo `slugkit`: template + slots for stdlib Python, guard copied in, the task's starting files, one Backlog task `DEMO-001`; must be green before the run |
+| [`prepare.py`](prepare.py), [`project/`](project/) | Eval repo `slugkit`: template + slots for stdlib Python, guard copied in, the task's starting files, one Backlog task `DEMO-001`; must be green before the run; leaves the toolchain slot of `tools/sandbox/Dockerfile` unfilled for the sandbox eval |
 | [`session.sh`](session.sh) | Pre-creates the worktree (as `backlog-runner` does with `isolation: "worktree"`), trusts the throwaway workspace, runs `claude -p --agent orchestrator "Run DEMO-001"` (2 h cap), then shows behaviours, diff and `verify.sh all` |
 | [`render.py`](render.py) | Stream-json events → one line per stage start/end, file write, verify result and verdict |
 | [`run-in-container.sh`](run-in-container.sh) | One run: prepare, session (asciinema with `--record`), grade, GIF, secret scan + token check on every output |
@@ -82,4 +103,5 @@ The pipeline eval cannot show what `review` misses: a run that approves a bug pa
 | [`review-eval.sh`](review-eval.sh), [`review-prepare.sh`](review-prepare.sh), [`review-session.sh`](review-session.sh) | Reviewer eval: host entry, first container (case repo), second container (review only) |
 | [`review_cases.py`](review_cases.py), [`reviews/`](reviews/) | Cases with answer keys; the two finished changes they edit |
 | [`review_grade.py`](review_grade.py) | Outcome per run, recall and false-flag rate, baseline comparison |
+| [`sandbox-eval.sh`](sandbox-eval.sh) | Container-launcher eval: builds slugkit on the host, drives `tools/sandbox/` (`--check`, isolation asserted inside, simulated merge, fetch/apply, resume, remove); `--live` adds a real run |
 | [`check_run.py`](check_run.py), [`compare.py`](compare.py), `baseline.json` | Grading, per-task comparison, committed per-task baseline |

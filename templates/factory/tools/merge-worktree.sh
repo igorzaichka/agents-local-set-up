@@ -22,7 +22,7 @@
 set -euo pipefail
 # Add the stack's own test/lint config here (e.g. pytest.ini, .eslintrc.json).
 gate_paths=(.claude .pre-commit-config.yaml tools/verify.sh tools/merge-gate.sh tools/merge-worktree.sh
-  tools/runner_merge.sh tools/quality tools/factory tools/git tools/guard tools/security)
+  tools/runner_merge.sh tools/quality tools/factory tools/git tools/guard tools/security tools/sandbox)
 baselines=tools/quality/baseline/
 wt="$(cd "$1" && pwd)"; msg="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"  # absolute: used under git -C
 start_dir="$PWD"

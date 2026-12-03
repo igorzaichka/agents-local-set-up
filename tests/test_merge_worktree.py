@@ -83,7 +83,8 @@ class GateFiles(Repo):
         self.assertEqual(self.main_subject(), "feat: change")
 
     def test_changed_gate_file_is_refused(self):
-        for rel in ("tools/verify.sh", ".claude/settings.json", "tools/merge-gate.sh"):  # edited, new, new
+        # one edited, three new
+        for rel in ("tools/verify.sh", ".claude/settings.json", "tools/merge-gate.sh", "tools/sandbox/run.sh"):
             with self.subTest(path=rel):
                 self.write(self.wt, rel, "exit 0 # weaker\n")
                 self.assert_refused(self.merge(), rel)

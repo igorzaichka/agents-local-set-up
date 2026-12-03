@@ -50,6 +50,7 @@ Trivial changes (typo, rename, one-line config) skip the pipeline.
 | Glossary | `docs/glossary.md`: domain terms; intake proposes (`plan.md` `Glossary:`), dev adds |
 | Verify runner (`verify` script) | Steps: format / build / test-per-suite / security / crap / dry / mutate / all / `test-touched` / `shutdown`. Prints one PASS/FAIL line per step + failing lines; full logs to a file. PASS cached per git tree hash (scoped per step), so re-checks by later stages are free. A green `all` also writes a tree stamp; the merge gate gets the steps it does not prove and may skip the rest |
 | Quality gates | `tools/quality/`: pinned Docker image with crapper, dryer, mutator + per-language coverage; adapters for languages without a tool; `gate.py` ratchets reports against committed baselines (section 6) (*slot: tool per language*) |
+| Container launcher (optional) | `tools/sandbox/`: `run.sh` runs the backlog-runner unattended in Docker (clone of main in a volume, allowlist proxy, no host mounts, no token in the shell); `fetch.sh` brings the result back as a bundle, `--apply` fast-forwards main after a gate-file check |
 | Guard hook | Deterministic classifier of tool calls (section 6) |
 | Native deny rules | Harness permission deny list for the worst cases (section 6); holds when the guard fails open |
 | dev stop gate | Stop hook on the dev agent: runs `verify test-touched` and checks the run's transcript for a red test step (test-first proof); blocks the stop once on FAIL or no red |
@@ -248,6 +249,7 @@ Run after any factory change.
 | I25 | G9 ignores heredoc bodies (quoted, or unquoted without command substitution) but scans lines after the terminator |
 | I26 | A change never judges itself: `merge-worktree.sh` refuses a branch whose gate files (`gate_paths`) differ from main unless a person approves; baselines may only shrink |
 | I27 | No guard installed → the factory pre hook blocks; no instruction uses the shared git stash by position |
+| I28 | The container launcher mounts no host path and never the Docker socket, leaves no remote in the clone, passes the token by name to the model run only, and reaches the network only through the allowlist proxy; `fetch.sh --apply` judges gate files by main's `merge-worktree.sh`, never the fetched one, and runs no fetched code |
 
 ## 12. Evals and control register
 
@@ -283,3 +285,4 @@ Claude remains the factory source of truth. Run [`tools/export-codex.py`](../tem
 - `tools/prune-worktrees.sh` (dry-run default; clean + merged/squash-merged worktrees, empty orphan dirs, contained branches; `--min-age-hours`); backlog-runner prunes at start and end. First run removed 41 empty leftover dirs (Windows lock after Claude Code agent-worktree cleanup).
 - Safety fixes from a setup review: merge refuses edited gate files (exit 6), factory guard hook fails closed when no guard is installed, red-test proof uses a patch file per worktree instead of the shared stash, guard resolves implicit pushes and credential reads by any reader, RTK wrapper never auto-allows a credential path, invariants I26-I27. `[style]` re-cycles run dev on its default model at low effort instead of the cheapest model.
 - Guard matches `env` / `printenv` by command position (text like `'a|env|b'` passes), guard hook timeout 30 s, `[style]` re-cycles report `Red: n/a` and review keeps the slice's earlier red proof.
+- Optional container launcher `tools/sandbox/` (`run.sh`, `fetch.sh`; `tools/sandbox` is a gate path), tested by `factory-eval/sandbox-eval.sh` (default mode and one `--live` run), invariant I28. See [decisions.md](decisions.md#9-a-container-for-unattended-runs).
