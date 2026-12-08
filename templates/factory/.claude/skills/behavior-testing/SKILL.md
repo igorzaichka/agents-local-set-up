@@ -34,7 +34,7 @@ Format: `- B<n> [cat] Given <state>, When <action>, Then <observable outcome>` (
 | `latency` / `throughput` / `memory` | p95 per op, sustained ops/s, peak memory (perf-critical paths, user-facing ops) | search p95 ≤ `SEARCH_P95_MS`; import ≤ `IMPORT_PEAK_MB` |
 | `concurrency` / `retention` | parallel users/workers; data age/volume kept | ≤ `MAX_WORKERS`; logs kept `LOG_RETENTION_DAYS` |
 
-Each envelope row = one named constant (single source, see §3), one enforcement point (parse at the boundary, not deep in core), one over-limit outcome (`reject` / `clamp` / `drop + log` / `defer`), and a `limit` behaviour tested at n-1/n/n+1 (shape: valid edge + first invalid value). "Unbounded" only with a written reason. Perf dims (`latency`/`throughput`/`memory`) → timing/benchmark assertion against the constant in the perf step, not n-1/n/n+1. Rows live in `plan.md` `## Limits` per task and in the app register `docs/limits.md`: existing row → reuse its ID + constant; new/changed row → dev writes it to `docs/limits.md` in the same change.
+Each envelope row = one named constant (single source, see §3), one enforcement point (parse at the boundary, not deep in core), one over-limit outcome (`reject` / `clamp` / `drop + log` / `defer`), and a `limit` behaviour tested at n-1/n/n+1 (shape: valid edge + first invalid value). "Unbounded" only with a written reason. Perf dims (`latency`/`throughput`/`memory`) → timing/benchmark assertion against the constant in the perf step, not n-1/n/n+1. On a shared or dev host an absolute threshold flaps with host state (power plan, refresh rate, background load): the perf step also runs the same probe on the base commit in the same session and gates on the median of N reps and the delta vs that baseline, not a single max; baseline itself over budget → classify host-env, log it, do not block the change. Rows live in `plan.md` `## Limits` per task and in the app register `docs/limits.md`: existing row → reuse its ID + constant; new/changed row → dev writes it to `docs/limits.md` in the same change.
 
 ## 2. TDD loop (dev)
 
@@ -52,11 +52,12 @@ Tests are the contract the human reads; keep them refactor-proof and hard to gam
 - **Black-box**: drive the unit through its public boundary, assert the observable outcome of the Then clause. Fake only external boundaries (§3); never mock the unit's own collaborators or private fns. Call-count assertions only for boundary side effects (message sent once, row written once).
 - **Cases as data**: a `limit`/`misuse` matrix is one table-driven/parameterized test -- rows `id, input, expected` kept apart from the single assertion body, row id carries `B<n>`. A missing or duplicate case then shows as a row, not a buried test.
 - **Independent expected values**: from the Then clause, a cited source (RFC, API doc, regulation, vendor manual) or hand calculation. Never copied from running the code under test, never computed by calling it -- that freezes current bugs in.
+- **"Unchanged" snapshots** (permissions/ACLs, schema, config before vs after an upgrade or migration): compare only the objects present in the before snapshot; new objects get their own positive assertion (e.g. a new table grants nothing to app roles unless intended). Diffing the whole set fails on the first additive change.
 - **Invariants**: a rule that must hold for all inputs (balance ≥ 0, idempotence, parse(print(x)) == x, order preserved) gets a property-based test where the project already has a property-test lib; examples alone otherwise. Don't add a dependency for it.
 
 ## 3. Design for testability (dev)
 
-- **Time**: inject a clock (<SLOT:clock-abstraction>); never read wall-clock time in logic with windows, cooldowns, resets, expiry. Tests use a fake clock at exact boundaries.
+- **Time**: inject a clock (<SLOT:clock-abstraction>); never read wall-clock time in logic with windows, cooldowns, resets, expiry. Tests use a fake clock at exact boundaries. A test asserting a short real-time deadline (ready within N ms, child exits within N ms; tests that spawn processes are the usual case) gets an injected clock/fake timer, or a deadline ≥10x the expected latency: the suite also runs as the last gate of a long, loaded pipeline, where one flake reruns the whole merge cycle.
 - **Randomness**: inject seed / RNG.
 - **Pure core**: limit/quota/business math in a framework-free module (<SLOT:core-module>); I/O layers only wire it.
 - **Limits as named constants**, referenced by tests -- never duplicate the literal.

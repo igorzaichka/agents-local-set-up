@@ -20,6 +20,8 @@
 # edit in one area keeps another area's PASS. Bypass reads: --no-cache or VERIFY_NO_CACHE=1.
 # Tree stamp: a green run covering every `all` step records the tree hash (tools/factory/tree_stamp.py);
 # merge-worktree.sh passes the steps it does not prove to tools/merge-gate.sh as MERGE_GATE_MISSING.
+# The stamp lists only steps proven on the whole tree: run now, or a cached PASS keyed on the full
+# tree. A scoped cache hit is left out (its scope may miss an input), so the merge gate re-runs it.
 # Timing: every step appends "<iso-time> <step> <seconds>s <PASS|FAIL|CACHED>" to .verify-logs/timing.log.
 #
 # Fill every <SLOT:...>: commands per stack, error-line patterns, path -> suite map, scope paths.
@@ -32,6 +34,7 @@ LOG_DIR=".verify-logs"
 CACHE_DIR="$LOG_DIR/cache"
 mkdir -p "$CACHE_DIR"
 FAILED=0
+PROVEN=() # steps that passed on exactly this tree (fresh run or full-tree cache hit); the stamp lists only these
 TREE=""
 NO_READ=0 # --no-cache: ignore cached PASSes but still record fresh ones
 [ -n "${VERIFY_NO_CACHE:-}" ] && NO_READ=1
@@ -148,6 +151,7 @@ run_step() {  # cache hit -> print and skip; otherwise run and time it
     if [ "$s" != shutdown ] && cached="$(cache_hit "$s")"; then
         echo "PASS $s${cached:+ -- $cached} (cached)"
         log_timing "$s" 0 CACHED
+        [ "$(scope_key "$s")" = "$TREE" ] && PROVEN+=("$s")
         return
     fi
     case "$s" in
@@ -156,7 +160,12 @@ run_step() {  # cache hit -> print and skip; otherwise run and time it
         shutdown) step_shutdown ;;
         *) echo "FAIL $s -- unknown step"; FAILED=1 ;;
     esac
-    if [ "$FAILED" -eq "$f0" ]; then log_timing "$s" $((SECONDS - t0)) PASS; else log_timing "$s" $((SECONDS - t0)) FAIL; fi
+    if [ "$FAILED" -eq "$f0" ]; then
+        log_timing "$s" $((SECONDS - t0)) PASS
+        PROVEN+=("$s")
+    else
+        log_timing "$s" $((SECONDS - t0)) FAIL
+    fi
 }
 
 args=()
@@ -197,5 +206,5 @@ if [ -z "${QUALITY_UPDATE:-}" ]; then
 fi
 [ "$certify" -eq 1 ] && stamp begin
 for s in "${steps[@]}"; do run_step "$s"; done
-[ "$certify" -eq 1 ] && [ "$FAILED" -eq 0 ] && stamp commit --steps "$(IFS=,; echo "${steps[*]}")"
+[ "$certify" -eq 1 ] && [ "$FAILED" -eq 0 ] && stamp commit --steps "$(IFS=,; echo "${PROVEN[*]+"${PROVEN[*]}"}")"
 exit $FAILED
