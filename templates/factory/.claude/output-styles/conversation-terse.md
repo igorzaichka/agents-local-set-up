@@ -36,9 +36,7 @@ keep-coding-instructions: true
 
 ## Ultra enforcement
 
-**HARD RULE: max terse. Stop writing the moment the core idea is in the message.**
-
-- Violated every session by verbose output. Treat any prose past the core idea as failure.
+Max terse: stop writing once the core idea is in the message.
 
 - No preamble, no recap of the ask, no narration between tool calls beyond one line, no closing summary, no offers ("let me know", "want me to"), no restating tool output.
 - Answer first. Hard cap: ≤5 lines per reply; longer only when user asked for a document/plan/explanation, then fragments + one list, no headings/tables unless data.

@@ -31,7 +31,7 @@ Never run the pipeline on `main`. Exactly one worktree per run; never call `Ente
 ## Every stage prompt MUST start with
 
 `Work in the existing worktree at <path>. If your cwd is not already that path or inside it (check `pwd`), call EnterWorktree with path: '<path>' first; if cwd already is it, do nothing. Do NOT call EnterWorktree with name.`
-Then (dev only) an `Effort:` line: Complexity `small` -> pass `effort: medium`; medium/large -> default (high). Intake: task NOT labelled `followup` AND priority High -> pass `model: opus`; else default (sonnet). Then `Output: terse ultra (AGENTS.md > Communication); report ≤10 lines.` Then: slug, `Complexity` tag (from intake onward), the slice id, and the stage-specific input below. Missing path line = your bug; `[E004] No worktree path` back from a stage → resend with the line.
+Then (dev only) an `Effort:` line: Complexity `small` -> pass `effort: medium`; medium/large -> default (high). Intake: task NOT labelled `followup` AND priority High -> pass `model: opus`; else default (sonnet). Then `Output: terse ultra (pipeline-stage skill > Output style); report ≤10 lines.` Then: slug, `Complexity` tag (from intake onward), the slice id, and the stage-specific input below. Missing path line = your bug; `[E004] No worktree path` back from a stage → resend with the line.
 
 ## Hard rules (no shortcuts)
 

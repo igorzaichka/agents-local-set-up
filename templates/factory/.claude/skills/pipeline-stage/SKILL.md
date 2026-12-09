@@ -13,7 +13,7 @@ description: Shared rules for every dark-factory stage agent (intake/dev/qa/revi
 ## Artifacts
 
 - `.speckit/TEMPLATES.md` = format + line caps. Read only the `.speckit/<slug>/` files your stage needs. Never touch other slugs' dirs.
-- `.speckit/LESSONS.md` = cross-feature lessons; read at start (intake/dev), append only on 2nd occurrence of the same mistake class (dev/review), cap ~20 lines.
+- `.speckit/LESSONS.md` = cross-feature lessons; read at start (intake/dev), append only on 2nd occurrence of the same mistake class (dev), cap ~20 lines.
 - `GOAL.md` = goal source (may be untracked user work). Read-only; never edit, delete or commit it.
 
 ## Commands -- keep output out of context
@@ -43,8 +43,8 @@ description: Shared rules for every dark-factory stage agent (intake/dev/qa/revi
 
 - Fragments, no articles/filler/hedges/pleasantries; abbreviations (DB cfg req res fn impl deps env ctx err msg val); arrows for causality.
 - No preamble, no narration between tool calls, no recap of spec/prompt, no closing summary, no offers. Silent work; speak for blockers + final report only.
-- Code, quoted errors, file:line exact. Prose only where AGENTS.md says normal (code/commits/PRs/docs).
-- Full definition: `AGENTS.md` > Communication.
+- Code, quoted errors, file:line exact. Normal prose only for code, commits, PRs and docs.
+- Full definition: `.claude/output-styles/conversation-terse.md`.
 
 ## Report (last message = what orchestrator logs verbatim)
 

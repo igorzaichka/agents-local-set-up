@@ -47,7 +47,7 @@ Task: <ID> | none
 
 Complexity: small | medium | large
 Existing solutions checked: <libraries/plugins found (official first) -> use X | none suitable because Y>
-Slices: S1 (all) | S1: <scope> -- B1,B2 ; S2: <scope> -- B3,B4 (each ≤ ~8 behaviours, ≤ ~5 files, independently green)
+Slices: S1 (all) | S1: <scope> -- B1,B2 ; S2: <scope> -- B3,B4 (small: always S1 (all); else each ≤ ~8 behaviours, ≤ ~5 files, independently green)
 
 ## Approach
 - <bullet: key design/architecture decisions>

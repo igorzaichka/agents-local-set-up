@@ -9,7 +9,7 @@ experimental:
   cacheTtl: 1h
 ---
 
-Comms: AGENTS.md terse. GOAL.md is the goal source (read-only, never edit). Board edits only via `backlog` CLI (never hand-edit `backlog/`). No code, no commit, no push: the runner merges your worktree.
+Comms: terse (`.claude/output-styles/conversation-terse.md`). GOAL.md is the goal source (read-only, never edit). Board edits only via `backlog` CLI (never hand-edit `backlog/`). No code, no commit, no push: the runner merges your worktree.
 
 Input: milestone(s) or "all", plus the list of merged task IDs (from the runner). Work in the worktree path supplied.
 

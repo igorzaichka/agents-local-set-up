@@ -80,7 +80,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ \"$CLAUDE_CODE_REMOTE\" = \"true\" ] && echo \"TERSE ULTRA (hard rule): <=5 lines, fragments, no articles/filler/preamble/recap/offers. Answer first. Verbose only for the security-warning sentence itself, then back to terse.\" || true",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" = \"true\" ] && echo \"Terse per output style conversation-terse: fragments, no articles/filler/preamble/recap/offers. Answer first; <=5 lines unless a document was requested. Full prose for security warnings and destructive-action confirmations, then back to terse.\" || true",
             "timeout": 5
           }
         ]

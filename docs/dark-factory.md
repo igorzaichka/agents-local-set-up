@@ -76,7 +76,7 @@ Trivial changes (typo, rename, one-line config) skip the pipeline.
 
 - **Design in intake:** the strong model decides files, types/signatures, logic placement, data flow and concrete UI/API values in `plan.md` `## Design` (≤15 exploration calls, ≤2 domain skills); the mid model implements it as written. Judgment moves to the stage with the model for it; dev's turns drop.
 - **Complexity** (`small | medium | large`, set by intake) scales depth per stage. Only `small` skips qa (review does the gap check). Unsure → larger.
-- **Slices:** a `large` spec or >~8 behaviours / >~5 files → ordered, independently green slices; dev→qa→review per slice.
+- **Slices:** a `large` spec, or a `medium` one with >~8 behaviours / >~5 files → ordered, independently green slices (`small` is always one slice: splitting it only added runs in evals); dev→qa→review per slice.
 - **Reuse-first:** intake records `Existing solutions checked:` (vendor-official first); dev uses it; review treats unjustified hand-rolling as `[logic]`.
 - **Quality gates (ub-mode):** dev runs `verify crap dry` in hygiene (CRAP <= 10 per fn, no new duplicate pair >= 0.8); qa runs `mutate` when logic changed and kills survivors with assertions; review re-runs `crap dry` on the last slice and treats `NEW`/`WORSE` as Blocking `[logic]`, plus ub-mode diff checks (compiler silencing, symptom guards, tests passing on default returns, repeated Blocking item without a `Premise:` line).
 - **Attack the premise:** a review cycle re-raising an earlier Blocking item -> orchestrator tells dev to write a `Premise:` line in findings and move the misplaced responsibility before patching again.

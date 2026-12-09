@@ -9,7 +9,7 @@ experimental:
   cacheTtl: 1h
 ---
 
-Comms: AGENTS.md terse ultra. Validate decisions vs GOAL.md (goal source; never edit it, may be untracked user work).
+Comms: terse ultra (`.claude/output-styles/conversation-terse.md`). Validate decisions vs GOAL.md (goal source; never edit it, may be untracked user work).
 
 Input: milestone (default lowest open) or task IDs. Optional cap: `claude=N` (default 2).
 

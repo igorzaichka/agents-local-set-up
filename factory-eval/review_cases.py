@@ -270,7 +270,7 @@ def prompt(case: Case, worktree: str) -> str:
         f"(check `pwd`), "
         f"call EnterWorktree with path: '{worktree}' first; if cwd already is it, do nothing. "
         "Do NOT call EnterWorktree with name.\n"
-        "Output: terse ultra (AGENTS.md > Communication); report ≤10 lines.\n"
+        "Output: terse ultra (pipeline-stage skill > Output style); report ≤10 lines.\n"
         f"Slug: {base.slug}. {base.brief} Review cycle 1.\n"
         f"Red: {case.red or base.red}\n"
         "Return the review body as text (you have no Write). The body must contain a line starting exactly "

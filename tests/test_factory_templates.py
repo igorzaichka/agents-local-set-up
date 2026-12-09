@@ -277,6 +277,45 @@ class FactoryTemplates(unittest.TestCase):
             run(bash, "tools/verify.sh", "all")
             self.assertEqual(missing(), "test")  # full-tree cache hits still count; scoped ones never do
 
+    def test_terse_rules_point_to_shipped_files(self):
+        # Generated AGENTS.md has no Communication section; pointers must name files the template ships.
+        root = T.parent.parent
+        files = [f for f in (T / ".claude").rglob("*.md")] + [root / "factory-eval" / "review_cases.py"]
+        for f in files:
+            with self.subTest(file=f.name):
+                text = f.read_text(encoding="utf-8")
+                self.assertNotRegex(text, r"AGENTS\.md\)?\s*(> Communication|terse)|terse ultra \(AGENTS\.md")
+
+    def test_lessons_writers_can_write(self):
+        stage = (T / ".claude" / "skills" / "pipeline-stage" / "SKILL.md").read_text(encoding="utf-8")
+        m = re.search(r"LESSONS\.md` = .*?append only .*?\(([a-z/-]+)\)", stage)
+        self.assertTrue(m, "pipeline-stage names the LESSONS.md writers")
+        for name in m.group(1).split("/"):
+            with self.subTest(writer=name):
+                tools = re.search(r"(?m)^tools: (.*)$", frontmatter(name)).group(1)
+                self.assertRegex(tools, r"\b(Write|Edit)\b")
+
+    def test_remote_hook_keeps_output_style_exceptions(self):
+        settings = json.loads((T / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        cmd = settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
+        for part in ("conversation-terse", "document", "security", "destructive"):
+            self.assertIn(part, cmd)
+        self.assertNotRegex(cmd, r"(?i)hard rule")
+
+    def test_prompts_use_calm_register(self):
+        style = (T / ".claude" / "output-styles" / "conversation-terse.md").read_text(encoding="utf-8")
+        self.assertNotIn("HARD RULE", style)
+        self.assertNotIn("Violated every session", style)
+        intake = (T / ".claude" / "agents" / "intake.md").read_text(encoding="utf-8")
+        self.assertNotRegex(intake, r"≤\d+ (Read|extra calls|WebSearch)")
+
+    def test_small_tasks_never_slice(self):
+        # Eval runs split small tasks at ~8 behaviours one run and not the next; the split only added runs.
+        intake = (T / ".claude" / "agents" / "intake.md").read_text(encoding="utf-8")
+        templates = (T / ".speckit" / "TEMPLATES.md").read_text(encoding="utf-8")
+        self.assertRegex(intake, r"`small` (always )?→ `Slices: S1 \(all\)`")
+        self.assertIn("small: always S1 (all)", templates)
+
     def test_no_project_leftovers(self):
         # Concrete task IDs (the template uses <SLOT:task-prefix>) and private literals from the
         # gitignored .secret-denylist and .public-denylist (product names etc.) must not appear.

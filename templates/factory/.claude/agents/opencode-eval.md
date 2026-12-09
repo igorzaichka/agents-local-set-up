@@ -9,7 +9,7 @@ experimental:
   cacheTtl: 1h
 ---
 
-Comms: AGENTS.md terse ultra. Decisions vs GOAL.md.
+Comms: terse ultra (`.claude/output-styles/conversation-terse.md`). Decisions vs GOAL.md.
 
 Input: backlog task ID; optional `provider/model` (default = OpenCode default). Machine setup: `agents-local-set-up/opencode/README.md`.
 
