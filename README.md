@@ -122,7 +122,8 @@ Copied configs under `claude/`, `codex/`, `opencode/`, `ollama/` mirror the live
 | [`claude/`](claude/), [`codex/`](codex/), [`opencode/`](opencode/), [`ollama/`](ollama/), [`vscode/`](vscode/), [`git/`](git/) | Tool configs (see Efficiency setup) |
 | [`llama/`](llama/) | llama.cpp + Headroom host scripts, [LAN setup](llama/LAN.md), host tests |
 | [`.claude/agents/`](.claude/agents/) | Repo agents: `setup-reviewer` (periodic best-practice review), `template-sync` (port generic changes from a working factory into the template) |
-| [`tools/`](tools/), [`tests/`](tests/) | Secret scanner, Markdown link check, tests |
+| [`tools/`](tools/), [`tests/`](tests/) | Secret scanner, Markdown link check, tests; [`setup_review_batch.py`](tools/setup_review_batch.py) runs the web part of `setup-reviewer` on the Claude Message Batches API (your own account, costs money) |
+| [`tools/docs_check_batch.py`](tools/docs_check_batch.py) | Fact-checks Markdown docs against live web sources on the Claude Message Batches API: one request per file, verdicts ok / wrong / outdated / unclear, rows re-checked in code (your own account, costs money) |
 | [`factory-eval/`](factory-eval/README.md) | End-to-end eval of the factory template: fixed tasks through the real pipeline in Docker, graded against a committed per-task baseline; also records the demo GIF |
 
 `logs/` is gitignored and holds local reviews, audits and TODOs.
