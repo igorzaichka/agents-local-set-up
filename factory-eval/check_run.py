@@ -12,12 +12,14 @@ Checks (all must pass):
   stages_ran       intake, dev and review each started and completed (qa optional: skipped for small)
   test_first       every dev run saw a red test step, or review got `Red: n/a -- <reason>` for it, or it is a fix cycle
                    that reports `Red: n/a -- <reason>` on a slice whose earlier dev run was red
+  dev_gate_ran     the SubagentStop hook ran for every dev run (only when the stream carries hook events)
   review_approved  `.speckit/*/review.md`: every slice's latest entry is approved
   verify_green     `tools/verify.sh all` passes in the worktree
   slices_expected  at least the task's `expect.min_slices` reviewed slices (task.json)
   qa_when_required qa ran when intake rated the task medium or large (plan.md `Complexity`),
                    or when the task sets `expect.qa`
 Measures: wall/cost/turns, stage runs, slices, review cycles, first pass, pipeline tokens.
+Also recorded: `claude_version` and `models` per stage, as the messages name them (an alias says nothing).
 Exit 0 all checks pass, 1 any check failed, 2 bad input.
 """
 
@@ -32,7 +34,8 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-RED_RE = re.compile(r"^\s*FAIL (test[\w-]*)\b", re.M)  # same rule as tools/factory/red_evidence.py
+RED_RE = re.compile(r"^\s*FAIL (test[\w-]*)\b(?!.*timed out after)", re.M)  # same rule as tools/factory/red_evidence.py
+ASYNC_LAUNCH = "Async agent launched"
 RED_NA_RE = re.compile(r"^\s*\**Red:\**\s*n/a\s*--\s*\S.{2,}$", re.M | re.I)
 RED_MISSING_RE = re.compile(r"^\s*\**Red:\**\s*missing\b", re.M | re.I)
 SLICE_RE = re.compile(r"\bSlice:\W*(S[1-9]\d?)\b")
@@ -106,6 +109,12 @@ def stream_facts(events: list[dict]) -> dict:
                 launches.append((b.get("id", ""), inp.get("subagent_type", "?"), inp.get("prompt", "")))
             elif b.get("type") == "text" and ev.get("type") == "assistant" and ev.get("parent_tool_use_id"):
                 reports[ev["parent_tool_use_id"]] = b.get("text", "")
+            elif b.get("type") == "tool_result" and b.get("tool_use_id") in agents:
+                # A foreground stage ends with its report as the tool result, and sends neither a notification nor its
+                # text; a background one gets "Async agent launched ..." here and a notification later.
+                if not b.get("is_error") and not result_text(b).startswith(ASYNC_LAUNCH):
+                    completed[agents[b["tool_use_id"]]] += 1
+                    reports[b["tool_use_id"]] = result_text(b)
             elif b.get("type") == "tool_result" and ev.get("parent_tool_use_id") and RED_RE.search(result_text(b)):
                 red_by_agent.add(ev["parent_tool_use_id"])
     started = Counter(agents.values())
@@ -113,6 +122,8 @@ def stream_facts(events: list[dict]) -> dict:
     reds = sum(i in red_by_agent for i in dev_ids)
     exempt = exempt_dev_runs(launches, reports, red_by_agent)
     last = results[-1] if results else {}
+    hooks = [e for e in events if e.get("type") == "system" and e.get("subtype") == "hook_response"]
+    gate = [e for e in hooks if e.get("hook_event") == "SubagentStop"]  # the template wires it for dev only
     return {
         "cwd": init.get("cwd", ""),
         "started": dict(started),
@@ -120,11 +131,38 @@ def stream_facts(events: list[dict]) -> dict:
         "dev_runs": len(dev_ids),
         "dev_runs_red": reds,
         "dev_runs_exempt": exempt,
+        "dev_gate_runs": len(gate) if hooks else None,
+        "dev_gate_blocks": sum('"decision": "block"' in (e.get("stdout") or "") for e in gate) if hooks else None,
         "success": bool(results) and last.get("subtype") == "success" and not last.get("is_error"),
         "error_codes": sorted({m for r in results for m in ERROR_CODE_RE.findall(r.get("result") or "")}),
         "cost_usd": last.get("total_cost_usd"),
         "orchestrator_turns": sum(r.get("num_turns") or 0 for r in results),
     }
+
+
+def claude_version(events: list[dict]) -> str | None:
+    return next((e["claude_code_version"] for e in events if e.get("claude_code_version")), None)
+
+
+def models_used(events: list[dict], main: str = "orchestrator") -> dict[str, list[str]]:
+    """{stage: model IDs its messages came from}; `other` = billed in the result, but in no message of the stream."""
+    stage_of = {
+        b.get("id"): (b.get("input") or {}).get("subagent_type", "?")
+        for ev in events
+        for b in blocks(ev)
+        if b.get("type") == "tool_use" and b.get("name") in ("Agent", "Task")
+    }
+    used: dict[str, set[str]] = {}
+    for ev in events:
+        model = (ev.get("message") or {}).get("model") if ev.get("type") == "assistant" else None
+        if model and not model.startswith("<"):  # <synthetic>: written by the harness
+            parent = ev.get("parent_tool_use_id")
+            used.setdefault(stage_of.get(parent, "?") if parent else main, set()).add(model)
+    results = [e.get("modelUsage") or {} for e in events if e.get("type") == "result"]
+    billed = {(use or {}).get("canonicalModel") or model for r in results for model, use in r.items()}
+    if other := billed - set().union(*used.values()):
+        used["other"] = other
+    return {stage: sorted(models) for stage, models in used.items()}
 
 
 def review_facts(worktree: Path | None) -> dict:
@@ -162,7 +200,8 @@ def pipeline_tokens(metrics: Path | None) -> int | None:
 def grade(facts: dict, review: dict, main_dirty: bool, verify_ok: bool, expect: dict | None = None) -> dict[str, bool]:
     expect = expect or {}
     qa_ran = facts["started"].get("qa", 0) >= 1 and facts["completed"].get("qa", 0) >= facts["started"].get("qa", 0)
-    return {
+    gate = {} if facts["dev_gate_runs"] is None else {"dev_gate_ran": facts["dev_gate_runs"] >= facts["dev_runs"] > 0}
+    return gate | {
         "run_completed": facts["success"],
         "no_error_codes": not facts["error_codes"],
         "in_worktree": "/.claude/worktrees/" in facts["cwd"].replace("\\", "/"),
@@ -193,7 +232,8 @@ def main(argv: list[str]) -> int:
     if not a.stream.is_file() or not a.main.is_dir():
         print("check_run: --stream file and --main dir required", file=sys.stderr)
         return 2
-    facts = stream_facts(load_events(a.stream))
+    events = load_events(a.stream)
+    facts = stream_facts(events)
     wt = a.worktree if a.worktree and a.worktree.is_dir() else None
     review = review_facts(wt)
     main_dirty = bool(git(a.main, "status", "--porcelain").stdout.strip())
@@ -209,6 +249,8 @@ def main(argv: list[str]) -> int:
         "task": a.task,
         "rev": a.rev,
         "date": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "claude_version": claude_version(events),
+        "models": models_used(events),
         "pass": all(checks.values()),
         "checks": checks,
         "measures": {
@@ -217,6 +259,7 @@ def main(argv: list[str]) -> int:
             "orchestrator_turns": facts["orchestrator_turns"],
             "stage_runs": facts["started"],
             "dev_runs_red": facts["dev_runs_red"],
+            "dev_gate_blocks": facts["dev_gate_blocks"],
             "slices": review["slices"],
             "review_cycles": review["review_cycles"],
             "first_pass": review["first_pass"],

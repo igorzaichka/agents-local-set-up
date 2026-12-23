@@ -141,6 +141,7 @@ class Base(unittest.TestCase):
             "MERGE_ALLOW_GATE_CHANGES",
             "SANDBOX_MEMORY",
             "SANDBOX_CPUS",
+            "SANDBOX_TIMEOUT",
         ):
             self.env.pop(k, None)
         self.repo = self.host("proj")
@@ -386,6 +387,14 @@ class RunIsolation(Base):
             if a != model:
                 self.assertFalse({"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"} & set(a), a)
 
+    def test_time_limit_is_handed_to_the_model_run_only(self):
+        self.shared()
+        self.assertNotIn("SANDBOX_TIMEOUT", " ".join(" ".join(a) for a in self.docker_calls()))  # entry.sh default
+        w = self.world("limit")
+        self.run_sh("run.sh", cwd=w.repo, ANTHROPIC_API_KEY="k", SANDBOX_TIMEOUT="90m", **w.env)
+        runs = [a for _m, a in self.calls(w.stub) if a[0] == "run"]
+        self.assertEqual([a[-2] for a in runs if "SANDBOX_TIMEOUT=90m" in values(a, "-e")], ["run"])
+
     def test_git_identity_from_host_config(self):
         self.shared()
         env = set(values(self.entry_run("run"), "-e"))
@@ -622,6 +631,41 @@ class Entry(Base):
 
     def test_unknown_command_fails(self):
         self.assertEqual(self.entry("nonsense")[0], 2)
+
+
+@unittest.skipUnless(BASH and GIT, "bash or git missing")
+class ModelRun(Base):
+    """entry.sh run with a stub `claude` (and a pass-through `jq`)."""
+
+    CEILING = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
+
+    def go(self, claude, **env):
+        self.stub_file("claude", f"#!/usr/bin/env bash\n{claude}\n")
+        self.stub_file("jq", '#!/usr/bin/env bash\nf="${!#}"; if [ -f "$f" ]; then cat "$f"; else cat; fi\n')
+        work = self.tmp / "work"
+        if not work.exists():
+            shutil.copytree(PROTO / "sb", work / "repo")
+        full = {**self.env, "SANDBOX_WORK": work.as_posix(), "HOME": (work / "home").as_posix(), **env}
+        full.pop(self.CEILING, None)
+        return sh((S / "entry.sh").as_posix(), "run", "Go", cwd=self.tmp, env=full)
+
+    def test_waits_for_background_agents_and_keeps_claudes_code(self):
+        r = self.go(f'echo "ceiling=${self.CEILING}"; echo "Notice: x" >&2; exit 3')
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("ceiling=0\n", r.stdout)
+        self.assertIn("Notice: x", r.stderr)
+
+    def test_dropped_background_work_fails_the_run(self):
+        line = "Background tasks still running after 600s; terminating: orchestrator"
+        r = self.go(f'echo "{line}" >&2')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(line, r.stderr)
+        self.assertEqual(self.go('echo "a report on: Background tasks still running" >&2').returncode, 0)
+
+    def test_time_limit(self):
+        r = self.go("exec sleep 30", SANDBOX_TIMEOUT="1s")
+        self.assertEqual(r.returncode, 124, r.stdout + r.stderr)
+        self.assertIn("SANDBOX_TIMEOUT", r.stderr)
 
 
 @unittest.skipUnless(BASH and GIT, "bash or git missing")

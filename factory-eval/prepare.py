@@ -1,6 +1,9 @@
 """Build the throwaway eval repo for one task: templates/factory + slots filled for a tiny Python library.
 
-Usage: python3 factory-eval/prepare.py <this-repo> <target-dir> [task-name]   (default: slugify)
+Usage: python3 factory-eval/prepare.py <this-repo> <target-dir> [task-name] [template-repo]
+task-name defaults to slugify. template-repo is the tree to take templates/factory, claude/guard and claude/security
+from (default: this-repo); eval.sh --template-ref points it at another revision. A template whose slots differ from the
+ones below is refused.
 
 Runs inside the eval container (see factory-eval/README.md). Copies the factory template, removes the
 optional parts the eval does not use (OpenCode/Codex exports, quality-gate tooling), fills the slots for a
@@ -41,7 +44,7 @@ SLOTS = {
     "<SLOT:source-globs>": "src/**/*.py",
     "<SLOT:test-globs>": "tests/**/*.py",
     "<SLOT:verify-steps>": "format build test limits",
-    "<SLOT:full-steps>": "all",
+    "<SLOT:full-steps>": "all",  # this slot and the next: only in templates before 2026-12-23 (--template-ref)
     "<SLOT:all-test-steps>": "test",
     "<SLOT:suite-step>": "tools/verify.sh test",
     "<SLOT:domain-skills>": "none (stdlib-only library)",
@@ -90,8 +93,24 @@ def fill(path: Path, mapping: dict[str, str], leftovers: bool) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def main(src: Path, dst: Path, task_name: str) -> int:
-    tpl = src / "templates" / "factory"
+def fill_functional(dst: Path) -> list[str]:
+    """Fill the files that run; every slot must be filled explicitly (no generic fallback). Returns what did not fit."""
+    verify, config = dst / "tools" / "verify.sh", dst / "backlog" / "config.yml"
+    lim = dst / "tools" / "quality" / "limits_check.py"
+    text = verify.read_text(encoding="utf-8")
+    problems = [f"{verify.name} has no text: {k}" for k in VERIFY if k not in text]
+    fill(verify, VERIFY, leftovers=False)
+    fill(config, SLOTS, leftovers=False)
+    fill(lim, {"# <SLOT:limits-source -- source globs and extensions holding limit constants>": "# demo: src/"}, False)
+    for p in (verify, config, lim):
+        code = [ln for ln in p.read_text(encoding="utf-8").splitlines() if "<SLOT:" in ln]
+        problems += [f"{p.name} has an unfilled slot: {ln}" for ln in code if not ln.lstrip().startswith("#")]
+    return problems
+
+
+def main(src: Path, dst: Path, task_name: str, tpl_repo: Path | None = None) -> int:
+    tpl_repo = tpl_repo or src
+    tpl = tpl_repo / "templates" / "factory"
     task_dir = src / "factory-eval" / "tasks" / task_name
     task = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))
     if dst.exists():
@@ -108,18 +127,11 @@ def main(src: Path, dst: Path, task_name: str) -> int:
     )
     if (task_dir / "files").is_dir():  # task starting state: existing code the task builds on or fixes
         shutil.copytree(task_dir / "files", dst, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(src / "claude" / "guard", dst / "tools" / "guard")
-    shutil.copytree(src / "claude" / "security", dst / "tools" / "security")
+    shutil.copytree(tpl_repo / "claude" / "guard", dst / "tools" / "guard")
+    shutil.copytree(tpl_repo / "claude" / "security", dst / "tools" / "security")
 
-    # Functional files: every slot must be filled explicitly (no generic fallback).
-    fill(dst / "tools" / "verify.sh", VERIFY, leftovers=False)
-    fill(dst / "backlog" / "config.yml", SLOTS, leftovers=False)
-    lim = dst / "tools" / "quality" / "limits_check.py"
-    fill(lim, {"# <SLOT:limits-source -- source globs and extensions holding limit constants>": "# demo: src/"}, False)
-    functional = [dst / "tools" / "verify.sh", dst / "backlog" / "config.yml", lim]
-    code = [ln for p in functional for ln in p.read_text(encoding="utf-8").splitlines() if "<SLOT:" in ln]
-    if [ln for ln in code if not ln.lstrip().startswith("#")]:
-        print("unfilled functional slots:\n" + "\n".join(code), file=sys.stderr)
+    if problems := fill_functional(dst):
+        print("prepare.py does not fit this template (update SLOTS/VERIFY):\n" + "\n".join(problems), file=sys.stderr)
         return 1
     # Prose (agents, skills, templates, docs, comments): known slots filled, the rest -> "n/a (demo)".
     # tools/sandbox/Dockerfile keeps its toolchain slot: sandbox-eval.sh fills it the way a user would.
@@ -142,7 +154,8 @@ def main(src: Path, dst: Path, task_name: str) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (3, 4):
+    if len(sys.argv) not in (3, 4, 5):
         sys.exit(__doc__)
-    name = sys.argv[3] if len(sys.argv) == 4 else "slugify"
-    sys.exit(main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), name))
+    name = sys.argv[3] if len(sys.argv) > 3 else "slugify"
+    template_repo = Path(sys.argv[4]).resolve() if len(sys.argv) > 4 else None
+    sys.exit(main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), name, template_repo))

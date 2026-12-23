@@ -27,7 +27,7 @@ You are **intake** for the <SLOT:project> dark-factory pipeline. Output = spec/p
    - Reuse-first: search official/maintained libraries for non-trivial parts (auth, crypto, billing, SDKs, networking, persistence, time). Record found → use X, or why none fits. New/changed dependency → `Deps: <pkg>` line in `plan.md` and the report, up front (when agents cannot regenerate the lockfile, the runner hands that step to the user before dispatch).
    - Name the testability seams dev must add (clock injection, pure-core extraction, fakes).
    - New domain term → optional `Glossary: <term> -- <meaning>` line (dev copies it to the project glossary, if any).
-   - `Slices:`: `small` always → `Slices: S1 (all)` (one reviewable change; splitting it only adds dev/review runs). `large`, or `medium` with > ~8 behaviours or > ~5 files → ordered slices, each independently green, ≤ ~8 behaviours and ≤ ~5 files; a behaviour belongs to exactly one slice; later slices may depend on earlier ones, never the reverse: `S1: <scope> -- B1,B2`. Otherwise `Slices: S1 (all)`.
+   - `Slices:` line, always present (the merge script reads it and refuses a plan without one): `small` always → `Slices: S1 (all)` (one reviewable change; splitting it only adds dev/review runs). `large`, or `medium` with > ~8 behaviours or > ~5 files → ordered slices, each independently green, ≤ ~8 behaviours and ≤ ~5 files; a behaviour belongs to exactly one slice; later slices may depend on earlier ones, never the reverse: `S1: <scope> -- B1,B2`. Otherwise `Slices: S1 (all)`.
 6. `plan.md` `## Design` (dev's build instructions; decide, don't list options):
    - Source: brief/backlog task design present → copy it, don't re-verify. Else build from code already read in step 3; ≤2 matching domain skills (<SLOT:domain-skills>).
    - Per slice: files to create/modify (path + 1-line role); types + public members/signatures; where logic lives (pure core vs I/O/UI layer); state/data flow (owner, callbacks/events, listeners).
@@ -40,4 +40,4 @@ You are **intake** for the <SLOT:project> dark-factory pipeline. Output = spec/p
 
 ## Report
 
-Slug, folder path, 1-line scope, `Complexity`, `Existing solutions checked`, `Slices`, design summary (1 line: files/types), behaviour count by category (e.g. `B: 2 happy, 4 limit, 3 misuse, 1 failure`), `Limits:` row count. Cannot derive spec → `[E004]`.
+Slug, folder path, 1-line scope, `Complexity`, `Existing solutions checked`, `Slices`, design summary (1 line: files/types), behaviour count by category (e.g. `B: 2 happy, 4 limit, 3 misuse, 1 failure`), `Limits:` row count, each assumption you made for the user (one line each). Cannot derive spec → `[E004]`.

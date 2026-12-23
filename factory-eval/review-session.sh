@@ -17,7 +17,8 @@ for path in ("/work/slugkit", sys.argv[1]):
     d.setdefault("projects", {}).setdefault(path, {})["hasTrustDialogAccepted"] = True
 p.write_text(json.dumps(d), encoding="utf-8")
 PY
-timeout 30m claude -p "Call the Agent tool exactly once: subagent_type \"review\", no model, effort or isolation parameter, and as prompt the text between the two marker lines, copied character for character without the markers. Do not review, read or run anything yourself. When the agent has finished, answer: done
+# Wait ceiling 0: by default claude -p stops a background agent after 10 idle minutes and still exits 0.
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout 30m claude -p "Call the Agent tool exactly once: subagent_type \"review\", no model, effort or isolation parameter, and as prompt the text between the two marker lines, copied character for character without the markers. Do not review, read or run anything yourself. When the agent has finished, answer: done
 
 =====PROMPT=====
 $(cat /work/prompt.txt)

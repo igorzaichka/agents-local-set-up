@@ -10,7 +10,7 @@ IDLE=1.5     # recording: seconds; longer pauses (model thinking) are cut to thi
 TARGET_S=100 # recording: GIF length to aim for
 
 mkdir -p /work
-python3 "$SRC/prepare.py" /src "$WORK" "$TASK"
+python3 "$SRC/prepare.py" /src "$WORK" "$TASK" "${EVAL_TEMPLATE:-/src}" # eval.sh --template-ref: /template
 (cd "$WORK" && tools/verify.sh all) || {
     echo "eval repo is not green before the run" >&2
     exit 1

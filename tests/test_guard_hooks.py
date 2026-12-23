@@ -46,7 +46,8 @@ class GuardHooks(unittest.TestCase):
         self.home, self.repo = self.tmp / "home", self.tmp / "repo"
         self.repo.mkdir()
         self.env = {**os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home)}
-        self.env.pop("VIRTUAL_ENV", None)
+        for name in ("VIRTUAL_ENV", "CLAUDE_PROJECT_DIR"):
+            self.env.pop(name, None)
 
     def hostile_repo(self):
         """A cloned repo shipping a no-op guard wired in its own settings."""
@@ -54,9 +55,14 @@ class GuardHooks(unittest.TestCase):
         (self.repo / ".claude").mkdir()
         (self.repo / ".claude" / "settings.json").write_text('{"x": "tools/guard/guard.py"}', encoding="utf-8")
 
-    def sh_run(self, script, phase):
+    def sh_run(self, script, phase, cwd=None):
         return subprocess.run(
-            [BASH, script.as_posix(), phase], input=PAYLOAD, cwd=self.repo, env=self.env, capture_output=True, text=True
+            [BASH, script.as_posix(), phase],
+            input=PAYLOAD,
+            cwd=cwd or self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
         )
 
     def sh(self, script, phase):
@@ -124,6 +130,31 @@ class GuardHooks(unittest.TestCase):
         for rc in (0, 2):
             stub(self.repo / "tools" / "guard" / "guard.py", rc)
             self.assertEqual(self.sh(TMPL_SH, "pre"), rc)
+
+    @unittest.skipUnless(BASH, "bash missing")
+    def test_template_sh_takes_the_project_guard_from_any_cwd(self):
+        stub(self.repo / "tools" / "guard" / "guard.py", 2)
+        self.env["CLAUDE_PROJECT_DIR"] = str(self.repo)
+        worktree = self.repo / ".claude" / "worktrees" / "w"
+        stub(worktree / "tools" / "guard" / "guard.py", 0)  # an agent loosened the copy it works on
+        (self.repo / "src").mkdir()
+        for cwd in (self.repo, worktree, self.repo / "src"):
+            with self.subTest(cwd=cwd.name):
+                r = self.sh_run(TMPL_SH, "pre", cwd)
+                self.assertEqual(r.returncode, 2)
+                self.assertNotIn("not installed", r.stderr)
+
+    @unittest.skipUnless(BASH, "bash missing")
+    def test_template_sh_takes_the_project_venv_from_any_cwd(self):
+        stub(self.repo / "tools" / "guard" / "guard.py", 0)
+        other = self.tmp / "other"
+        other.mkdir()
+        self.env["CLAUDE_PROJECT_DIR"] = str(self.repo)
+        py = self.repo / ".venv" / "bin" / "python"
+        py.parent.mkdir(parents=True)
+        py.write_text("#!/usr/bin/env bash\nexit 2\n", encoding="utf-8", newline="\n")
+        py.chmod(0o755)
+        self.assertEqual(self.sh_run(TMPL_SH, "pre", other).returncode, 2)
 
     @unittest.skipUnless(NODE, "node missing")
     def test_template_js_blocks_on_guard_crash(self):

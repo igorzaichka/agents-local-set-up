@@ -89,8 +89,17 @@ def on_tool_use(stage: str, block: dict) -> None:
         on_bash(stage, tid, inp.get("command", ""))
 
 
+def on_stage_end(tid: str, status: str) -> None:
+    mins = (time.monotonic() - started[tid]) / 60
+    out(stages[tid], f"✓ {status} in {mins:.1f} min", "g" if status == "completed" else "r")
+
+
 def on_tool_result(stage: str, block: dict) -> None:
     tid = block.get("tool_use_id", "")
+    if tid in stages and not text_of(block.get("content")).startswith(
+        "Async agent launched"
+    ):  # foreground stage finished
+        on_stage_end(tid, "failed" if block.get("is_error") else "completed")
     if tid in cmds:
         lines = text_of(block.get("content")).splitlines()
         shown = [ln for ln in lines if RESULT_LINE.search(ln)]
@@ -111,9 +120,7 @@ def on_system(ev: dict) -> None:
     elif sub == "task_notification":  # background stage finished
         tid = ev.get("tool_use_id", "")
         if tid in stages:
-            mins = (time.monotonic() - started[tid]) / 60
-            status = ev.get("status", "done")
-            out(stages[tid], f"✓ {status} in {mins:.1f} min", "g" if status == "completed" else "r")
+            on_stage_end(tid, ev.get("status", "done"))
 
 
 def summary() -> None:

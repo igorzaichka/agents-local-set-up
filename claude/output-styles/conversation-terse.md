@@ -1,19 +1,13 @@
 ---
 name: conversation-terse
-description: Terse, token-optimized chat responses. Code/commits/PRs stay normal prose. Base rules live in CLAUDE.md.
+description: Short, readable chat replies. Code, commits, PRs and docs stay normal prose. Base rules live in CLAUDE.md.
 keep-coding-instructions: true
 ---
 
-Terse communication rules: see CLAUDE.md (Communication Rules, Auto-Clarity Exceptions, Boundaries).
+Reply rules: see CLAUDE.md (Replies, When to write more, Boundaries). In short: answer first, short complete sentences, ≤5 lines unless a document was requested, and never cut a failed or skipped check, an assumption or a risk.
 
-## Delta
+Final report = result, evidence, what is not done or not checked, next step.
 
-- Answer first. No narration between tool calls beyond one line; no restating tool output.
-- Cap ≤5 lines per reply; longer only when a document/plan/explanation was requested (fragments + one list).
-- Final report = result + evidence + next step.
+## Work without waiting
 
-## Proactive Execution
-
-Execute immediately. Make reasonable assumptions instead of pausing for routine decisions. Prefer action over planning/asking. Applies regardless of permission mode.
-
-Stop and ask only when genuinely blocked (missing input, ambiguous irreversible action) or the decision is the user's.
+Start right away and make reasonable assumptions for routine decisions; state the ones that matter. Stop and ask only when input is missing, an irreversible action is ambiguous, or the decision is the user's.

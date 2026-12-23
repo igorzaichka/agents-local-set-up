@@ -22,7 +22,9 @@ import re
 import sys
 from pathlib import Path
 
-RED_RE = re.compile(r"^\s*FAIL (test[\w-]*)\b.*$", re.M)  # verify.sh test step, e.g. `FAIL test -- ...`
+RED_RE = re.compile(
+    r"^\s*FAIL (test[\w-]*)\b(?!.*timed out after).*$", re.M
+)  # verify.sh test step, e.g. `FAIL test -- ...`
 EXEMPT_RE = re.compile(r"^\s*\**Red:\**\s*n/a\s*--\s*(\S.{2,})$", re.M | re.I)
 MAX_TRANSCRIPT_BYTES = 64 * 1024 * 1024
 EXIT_OK, EXIT_NO_RED, EXIT_INPUT = 0, 1, 2
@@ -58,8 +60,9 @@ def find_red(transcript: Path) -> str | None:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="replace")  # Windows: an arrow in the reason is not in the console code page
     try:
-        payload = json.load(sys.stdin)
+        payload = json.load(sys.stdin.buffer)  # bytes: UTF-8 whatever the console code page is
         transcript = Path(payload["agent_transcript_path"])
     except (ValueError, KeyError, TypeError):
         print("red_evidence: no agent_transcript_path in payload", file=sys.stderr)

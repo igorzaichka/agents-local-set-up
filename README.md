@@ -27,12 +27,12 @@ AI coding agents write plausible code fast, but left alone they work on the wron
 flowchart LR
     B[(Backlog task)] --> O
     O["orchestrator<br/>Sonnet · low<br/>one worktree"] --> I["intake<br/>Sonnet · medium<br/>(Opus for high priority)<br/>spec + behaviours + slices"]
-    I --> D["dev<br/>Sonnet · high<br/>failing test → code → green"]
+    I --> D["dev<br/>Sonnet · medium<br/>(high for large)<br/>failing test → code → green"]
     D --> Q["qa<br/>Sonnet · medium<br/>limit / misuse / failure, mutation"]
     Q --> R["review<br/>Sonnet · medium<br/>(Opus for large)<br/>fresh context, read-only"]
     R -- "changes-requested<br/>[style] → dev at low effort<br/>[logic] → dev → qa<br/>max 3 cycles" --> D
     R -- "approved: next slice" --> D
-    R -- "approved: last slice" --> M{{"merge-ready branch"}}
+    R -- "approved: last slice<br/>one full gate" --> M{{"merge-ready branch"}}
     M --> H["person: /merge-worktree<br/>(or backlog-runner → local main, never push)"]
 ```
 
@@ -54,7 +54,7 @@ Every tool call passes a PreToolUse guard (block) and a PostToolUse formatter an
 | Codex / OpenCode exporters | [`templates/factory/tools/export-codex.py`](templates/factory/tools/export-codex.py), [`export-opencode.py`](templates/factory/tools/export-opencode.py) | Generate other-harness agents from `.claude/`, with overlays and `--check` for staleness |
 | Secret scanner | [`tools/scan_secrets.py`](tools/scan_secrets.py) | Stdlib pre-commit scanner for keys, tokens, emails, home paths and personal literals; usable as a hook from any repo |
 | Metrics | [`templates/factory/tools/factory-metrics.py`](templates/factory/tools/factory-metrics.py) | Per-stage turns, context, cache hit, time; review cycles and first-pass approval |
-| Factory eval | [`factory-eval/`](factory-eval/README.md) | Every template change runs 3 fixed tasks (feature, bug fix, two-slice feature) end to end in Docker; 10 pass/fail checks (worktree, test-first, approved review, green verify, slicing, qa when required, ...) + cost/time/token measures vs a committed per-task baseline. A separate [reviewer eval](factory-eval/README.md#reviewer-eval) plants defects to measure what `review` misses |
+| Factory eval | [`factory-eval/`](factory-eval/README.md) | Every template change runs 3 fixed tasks (feature, bug fix, two-slice feature) end to end in Docker; 11 pass/fail checks (worktree, test-first, approved review, green verify, slicing, qa when required, ...) + cost/time/token measures vs a committed per-task baseline. A separate [reviewer eval](factory-eval/README.md#reviewer-eval) plants defects to measure what `review` misses |
 
 ## Quickstart
 
@@ -69,7 +69,7 @@ Factory, in an existing git repo (Git Bash):
 
 Details and the optional OpenCode/Codex exports: [templates/factory/README.md](templates/factory/README.md#instantiate).
 
-Requirements: Windows 11 (Bash via Git for Windows; most parts also run on Linux/macOS), [Claude Code](https://code.claude.com/docs), Python ≥ 3.11 with [uv](https://docs.astral.sh/uv/), [Backlog.md](https://github.com/MrLesk/Backlog.md). Optional: Docker (also for the [eval](factory-eval/README.md) and the unattended [container launcher](templates/factory/tools/sandbox/README.md)), [RTK](https://github.com/rtk-ai/rtk), OpenCode 1.x, Codex CLI; for local models an NVIDIA GPU with 8 GB VRAM (tested on RTX 4060) + 32 GB RAM, llama.cpp CUDA build, Headroom 0.41 ([llama/README.md](llama/README.md)).
+Requirements: Windows 11 (Bash via Git for Windows; most parts also run on Linux/macOS), [Claude Code](https://code.claude.com/docs) ≥ 2.1.354 (from there `sonnet` / `opus` mean the 5.6 models; Opus 5.6 needs [30-day data retention](https://code.claude.com/docs/en/zero-data-retention#model-availability-under-zdr)), Python ≥ 3.11 with [uv](https://docs.astral.sh/uv/), [Backlog.md](https://github.com/MrLesk/Backlog.md). Optional: Docker (also for the [eval](factory-eval/README.md) and the unattended [container launcher](templates/factory/tools/sandbox/README.md)), [RTK](https://github.com/rtk-ai/rtk), OpenCode 1.x, Codex CLI; for local models an NVIDIA GPU with 8 GB VRAM (tested on RTX 4060) + 32 GB RAM, llama.cpp CUDA build, Headroom 0.41 ([llama/README.md](llama/README.md)).
 
 Repo checks: `uv sync && uv run pre-commit run --all-files` (lint, format, secret scan, link check) and `uv run python -m unittest discover -s tests` (template invariants, guard, scanner, exporters, metrics).
 
@@ -95,7 +95,7 @@ The personal configuration behind the results above, measured rather than assume
 |---|---|---|
 | RTK command-output filter on every agent's shell calls | [`claude/hooks/rtk-wrap.py`](claude/hooks/rtk-wrap.py), [`opencode/plugins/rtk.ts`](opencode/plugins/rtk.ts) | 25.8 % fewer tokens over 23.4 k commands (`rtk gain`) |
 | 1 h prompt-cache TTL on every stage agent, short preloaded skills | [`templates/factory/.claude/agents/`](templates/factory/.claude/agents/) | 83-98 % cache hit per stage ([results](docs/results.md#per-stage)) |
-| Terse output style + context-hygiene rules (grep then ranged reads, logs to file) | [`claude/CLAUDE.md`](claude/CLAUDE.md), [`claude/output-styles/`](claude/output-styles/) | qa / review runs: 2-4 k output tokens each |
+| Short-reply output style + context-hygiene rules (grep then ranged reads, logs to file) | [`claude/CLAUDE.md`](claude/CLAUDE.md), [`claude/output-styles/`](claude/output-styles/) | qa / review runs: 2-4 k output tokens each |
 | Model tier and effort per stage, low effort for style-only fixes | [docs/decisions.md](docs/decisions.md#2-model-tier-per-stage) | dev = 66-82 % of pipeline tokens, so cheap tiers elsewhere; Opus only for high-priority intake and large reviews |
 | Status line with context %, cache hit and cost | [`claude/statusline.py`](claude/statusline.py) | Cold cache and context bloat visible per turn |
 | llama.cpp MoE auto-fit instead of whole-layer offload | [`llama/README.md`](llama/README.md) | 1051 vs 102 tok/s prefill on the same model |

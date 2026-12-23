@@ -27,9 +27,10 @@ for path in ("/work/slugkit", sys.argv[1]):
 p.write_text(json.dumps(d), encoding="utf-8")
 PY
 # stderr (progress notes such as "Waiting for background work") goes to a log, not the recording.
+# Wait ceiling 0: by default claude -p stops its background stages after 10 idle minutes and still exits 0.
 t0=$(date +%s)
-timeout 2h claude -p --agent orchestrator "Run $id" \
-    --output-format stream-json --verbose --permission-mode bypassPermissions 2>/out/claude-stderr.log \
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout 2h claude -p --agent orchestrator "Run $id" \
+    --output-format stream-json --verbose --include-hook-events --permission-mode bypassPermissions 2>/out/claude-stderr.log \
     | tee /out/run.jsonl | python3 /src/factory-eval/render.py
 echo $(($(date +%s) - t0)) >/out/claude-wall-seconds
 

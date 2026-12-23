@@ -47,7 +47,7 @@ BASES = {
     "truncate": Base(
         "fix-truncate",
         "demo-001-fix-truncate",
-        "Complexity: small. Slice: S1 (all). Last slice: yes.",
+        "Complexity: small. Slice: S1 (all).",
         "`FAIL: test_B1_keeps_limit_words (tests.test_words.TruncateWords.test_B1_keeps_limit_words)` before the fix.",
         '#1 truncate_words("one two three four", 2) == "one two"; #2 texts with at most limit words come back '
         'unchanged apart from collapsing whitespace (existing tests stay green); #3 truncate_words(text, 0) == ""; #4 '
@@ -56,7 +56,7 @@ BASES = {
     "batch": Base(
         "batch-cli",
         "demo-001-batch-cli",
-        "Complexity: medium. Slice: S1. Last slice: no (touched suites only).",
+        "Complexity: medium. Slice: S1.",
         "against a stub `slugify_many` returning `[]`: "
         "`FAIL: test_B1_slugs_in_order (tests.test_batch.SlugifyMany.test_B1_slugs_in_order)`.",
         '#1 slugify_many(["Hello, World!", "Crème brûlée"]) == ["hello-world", "creme-brulee"]; #2 MAX_BATCH_SIZE + 1 '
@@ -270,7 +270,7 @@ def prompt(case: Case, worktree: str) -> str:
         f"(check `pwd`), "
         f"call EnterWorktree with path: '{worktree}' first; if cwd already is it, do nothing. "
         "Do NOT call EnterWorktree with name.\n"
-        "Output: terse ultra (pipeline-stage skill > Output style); report ≤10 lines.\n"
+        "Output: return the full review.md body.\n"
         f"Slug: {base.slug}. {base.brief} Review cycle 1.\n"
         f"Red: {case.red or base.red}\n"
         "Return the review body as text (you have no Write). The body must contain a line starting exactly "

@@ -21,7 +21,7 @@ TDD details live in `behavior-testing`; this skill adds what that one does not c
 - **Build the lever.** Repetitive mechanical edits across many files → do one by hand, script the rest (`tools/`).
 - **Honest tests only.** Untestable behaviour (native SDK, external service) → hide behind an interface, test the logic around it. Never a test that asserts nothing.
 
-## 2. Make it right (gates: `tools/verify.sh crap dry [mutate]`)
+## 2. Make it right (gates: `dry` in every stage, `crap` in the final gate, `mutate` in qa)
 
 - **Root cause, not symptom.** Reproduce with a failing test, fix the cause. Null check / catch / early return that only stops the crash is not a fix.
 - **Attack the premise.** Two fixes sharing an assumption fail the same gate (same review Blocking item, same red test) → stop. Write the assumption in one sentence (`Premise:` line in `findings.md`), name the component holding the wrong responsibility, move it, then fix. No third patch on the same premise.

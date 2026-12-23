@@ -49,6 +49,13 @@ class LimitsCheck(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("!=", out)
 
+    def test_products_are_compared(self):
+        code, out = self.run_in(self.base(**{"src/upload.py": "MAX_UPLOAD_BYTES = 10 * 1024 * 1_024\n"}))
+        self.assertEqual(code, 0, out)
+        code, out = self.run_in(self.base(**{"src/upload.py": "MAX_UPLOAD_BYTES = 24 * 1024 * 1024\n"}))
+        self.assertEqual(code, 1)
+        self.assertIn("!=", out)
+
     def test_unregistered_limit_constant_fails(self):
         code, out = self.run_in(self.base(**{"src/api.ts": "export const MAX_PAGE_SIZE = 100;\n"}))
         self.assertEqual(code, 1)

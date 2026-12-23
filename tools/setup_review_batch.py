@@ -51,11 +51,16 @@ from tools import scan_secrets  # noqa: E402
 LOGS = ROOT / "logs"
 STATE = LOGS / "setup-review"
 AGENT = ROOT / ".claude" / "agents" / "setup-reviewer.md"
-MODEL = "claude-opus-5-5"  # weighing sources against a whole setup is judgement work; few requests, so cost stays low
+MODEL = "claude-opus-5-6"  # weighing sources against a whole setup is judgement work; few requests, so cost stays low
 MAX_TOKENS = 32000  # includes thinking
 MAX_ROUNDS = 4  # first run + 3 resumes of a paused web turn
-# $ per 1M tokens at batch rates: input, output, 1h cache write, cache read. 5m write = 1.25x input. Checked 2026-12-21.
-PRICES = {"claude-opus-5-5": (2.0, 10.0, 4.0, 0.10), "claude-sonnet-5-5": (1.0, 5.0, 2.0, 0.05)}
+# $ per 1M tokens at batch rates: input, output, 1h cache write, cache read. 5m write = 1.25x input. Checked 2026-12-23.
+PRICES = {
+    "claude-opus-5-6": (2.0, 10.0, 4.0, 0.10),
+    "claude-opus-5-5": (2.0, 10.0, 4.0, 0.10),
+    "claude-sonnet-5-6": (1.0, 5.0, 2.0, 0.05),
+    "claude-sonnet-5-5": (1.0, 5.0, 2.0, 0.05),
+}
 SEARCH_PRICE = 0.01
 
 # Web fetch refuses a URL that is not in the prompt or in a search result, so the official pages are named here.
@@ -72,6 +77,8 @@ DOCS = [
     "https://platform.claude.com/docs/en/about-claude/models/overview",
     "https://platform.claude.com/docs/en/about-claude/pricing",
     "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+    "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6",
+    "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6",
 ]
 
 FACTORY = "templates/factory/.claude"

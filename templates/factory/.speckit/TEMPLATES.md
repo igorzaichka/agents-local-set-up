@@ -1,6 +1,6 @@
 # Speckit artifact templates
 
-All `.speckit/<slug>/*.md` files are pipeline artifacts, not prose docs -- write them **terse**: bullets, `file:line` refs, no restating what a prior stage already confirmed, no multi-paragraph rationale. These files exist to hand context between agents cheaply, and every later stage re-reads all of them in full, so verbosity here compounds.
+All `.speckit/<slug>/*.md` files are pipeline artifacts, not prose docs -- write them **short**: bullets in plain, complete wording, `file:line` refs, no restating what a prior stage already confirmed, no multi-paragraph rationale. These files exist to hand context between agents cheaply, and every later stage re-reads all of them in full, so verbosity here compounds.
 
 Hard caps (soft-fail if you must exceed, but justify why in one line -- if you exceed by more than ~50%, you almost certainly restated something a prior stage/round already said; trim it, don't justify it):
 
@@ -192,5 +192,5 @@ Verdict: approved | changes-requested
 - <title> -- <1 line why> (orchestrator makes a Backlog task; omit section if none)
 
 ## Checked
-- <1 line: e.g. "B1-B9 traced to passing tests; AC1,AC2 traced; verify.sh all PASS">
+- <1 line: e.g. "B1-B9 traced to passing tests; AC1,AC2 traced; verify.sh PASS lines; not checked: ...">
 ```

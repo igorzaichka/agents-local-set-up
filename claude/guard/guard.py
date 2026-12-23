@@ -101,30 +101,150 @@ def _glob_match(path: str, glob: str) -> bool:
 # Shell write targets: `>`/`>>` redirections (not `2>&1`, `->`, `=>`) and `tee` arguments.
 REDIRECT = re.compile(r"(?<![-=<>&])\d?>>?\s*(?!&)([^\s;&|<>()]+)")
 TEE = re.compile(r"\btee\s+(?:-a\s+)?([^\s;&|<>()]+)")
-HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+# The delimiter must end where the shell ends it: `<<EOF-1` and `<<\\EOF` are not recognised, so that body is scanned.
+HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2(?=[\s;&|<>()]|$)")
 
 
-def _strip_heredocs(cmd: str) -> str:
-    """Drop heredoc bodies so `>` in their text (markdown quotes, `a > b`, `List<int>`) is not read as a
-    redirection. Unquoted bodies that contain `$(` or a backtick expand commands, so those stay scanned."""
+def _heredoc_starts(line: str, ctx: list[str]) -> list[re.Match]:
+    """Heredoc operators of a line, not `<<` inside quotes, comments, here-strings or arithmetic. `ctx` is the stack of
+    open quotes and parentheses; it carries over to the next line."""
+    found: list[re.Match] = []
+    i = 0
+    while i < len(line):
+        c, top = line[i], ctx[-1] if ctx else ""
+        if top == "'":
+            if c == "'":
+                ctx.pop()
+        elif c == "\\":
+            i += 1
+        elif c == '"':
+            ctx.pop() if top == '"' else ctx.append('"')
+        elif line.startswith("$((", i) or (top != '"' and line.startswith("((", i)):
+            i = line.index("((", i) + 1
+            ctx.append("((")
+        elif top == "((" and line.startswith("))", i):
+            i += 1
+            ctx.pop()
+        elif line.startswith("$(", i):
+            i += 1
+            ctx.append("(")
+        elif top == '"' or top == "((":
+            pass
+        elif c in "'(":
+            ctx.append(c)
+        elif c == ")" and top == "(":
+            ctx.pop()
+        elif c == "#" and (i == 0 or line[i - 1] in " \t;&|()"):
+            break
+        elif line.startswith("<<<", i):
+            i += 2
+        elif m := HEREDOC.match(line, i):
+            found.append(m)
+            i = m.end() - 1
+        i += 1
+    return found
+
+
+def _split_heredocs(cmd: str, data_only: bool = False) -> tuple[str, str]:
+    """(command without heredoc bodies that are plain text, the removed bodies). Unquoted bodies that contain `$(` or
+    a backtick expand commands, and unterminated bodies may not be bodies at all, so those stay in the command.
+    `data_only` also keeps every body unless the whole command can only store or show it (`_only_handles_text`)."""
+    text = not data_only or _only_handles_text(_split_heredocs(cmd)[0])
     out: list[str] = []
-    pending: list[tuple[bool, bool, str]] = []  # (strip leading tabs, quoted, delimiter)
+    dropped: list[str] = []
+    pending: list[re.Match] = []
     body: list[str] = []
+    ctx: list[str] = []
     for line in cmd.split("\n"):
         if pending:
-            tabs, quoted, delim = pending[0]
+            tabs, quote, delim = pending[0].groups()
             if (line.lstrip("\t") if tabs else line) == delim:
-                if not quoted and any("$(" in b or "`" in b for b in body):
-                    out.extend(body)
+                expands = not quote and any("$(" in b or "`" in b for b in body)
+                (dropped if text and not expands else out).extend(body)
                 pending.pop(0)
                 body = []
             else:
                 body.append(line)
             continue
         out.append(line)
-        pending = [(m.group(1) == "-", bool(m.group(2)), m.group(3)) for m in HEREDOC.finditer(line)]
-    out.extend(body)  # unterminated heredoc: keep its text scanned
-    return "\n".join(out)
+        pending = _heredoc_starts(line, ctx)
+    out.extend(body)
+    return "\n".join(out), "\n".join(dropped)
+
+
+def _strip_heredocs(cmd: str) -> str:
+    """Drop heredoc bodies so `>` in their text (markdown quotes, `a > b`, `List<int>`) is not read as a redirection."""
+    return _split_heredocs(cmd)[0]
+
+
+# Commands that store, show or move text and never execute it. Anything else in the same call (a shell, make, an unknown
+# script, a function, a group) keeps the heredoc bodies scanned as commands.
+TEXT_COMMANDS = set(
+    [
+        "cat",
+        "tee",
+        "ls",
+        "wc",
+        "head",
+        "tail",
+        "grep",
+        "mkdir",
+        "cd",
+        "pwd",
+        "echo",
+        "printf",
+        "touch",
+        "chmod",
+        "cp",
+        "mv",
+        "rm",
+        "true",
+        "test",
+        "stat",
+    ]
+)
+TEXT_SUBCOMMANDS = {
+    "git": {"add", "status", "log", "show", "diff", "commit", "tag", "merge", "notes"},
+    "gh": {"pr", "issue", "release"},
+}
+QUOTED = re.compile(r"\\.|(?<!\$)'[^']*'|\"(?:[^\"\\]|\\.)*\"", re.S)
+MESSAGE = "HEREDOC_MESSAGE"  # stands for `"$(cat <<'EOF' ... EOF\n)"` below
+MESSAGE_RE = re.compile(r"\"\$\(\s*cat\s+<<-?[ \t]*(['\"]?)\w+\1[ \t]*\n?[ \t]*\)\"")
+
+
+def _only_handles_text(shell: str) -> bool:
+    """Every simple command of this shell text (heredoc bodies removed) is in the lists above."""
+    shell = MESSAGE_RE.sub(MESSAGE, shell.replace("\\\n", " "))
+    # Substitution, subshell, function, process substitution or odd quoting. Parentheses in plain quoted text are fine.
+    if re.search(r"[()`]|\$'", QUOTED.sub(lambda m: m[0] if re.search(r"\$\(|`", m[0]) else "_", shell)):
+        return False
+    try:
+        lex = shlex.shlex(shell, posix=True, punctuation_chars=";|&<>\n")
+        lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+        tokens = list(lex)
+    except ValueError:
+        return False
+    segments: list[list[str]] = [[]]
+    it = iter(tokens)
+    for t in it:
+        if not (t and set(t) <= set(";|&<>\n")):
+            segments[-1].append(t)
+            continue
+        if set(t) & set(";|\n") or t in ("&", "&&"):
+            segments.append([])
+        if set(t) & set("<>"):
+            next(it, None)  # file, fd or heredoc delimiter
+    return all(_handles_text(words) for words in segments if words)
+
+
+def _handles_text(words: list[str]) -> bool:
+    if words[0] == "rtk":
+        words = words[1:] or [""]
+    if words[0] in TEXT_SUBCOMMANDS:
+        if words[0] == "git" and words[1:2] == ["-C"]:
+            words = [words[0], *words[3:]]
+        return (words[1:2] or [""])[0] in TEXT_SUBCOMMANDS[words[0]]
+    return words[0] in TEXT_COMMANDS and MESSAGE not in words
 
 
 # --- Command parsing for rules a regex over the raw text cannot express (secret_read, push_main). ---
@@ -364,8 +484,9 @@ def _stage_write(tool: str, tool_input: dict, root: Path, rules: dict) -> str:
         return "" if not raw or ok(raw) else f"write to {raw}"
     if tool in BASH_TOOLS:
         cmd = tool_input.get("command", "")
+        scan = _split_heredocs(cmd, data_only=True)[0]
         for pat in rules.get("bash", []):
-            if re.search(pat, cmd):
+            if re.search(pat, scan):
                 return "command modifies files"
         shell = _strip_heredocs(cmd)
         for t in REDIRECT.findall(shell) + TEE.findall(shell):
@@ -399,7 +520,8 @@ def check_input(  # noqa: C901
             continue
         if tool in BASH_TOOLS:
             cmd = tool_input.get("command", "")
-            texts = {cmd, GIT_GLOBALS.sub("git", cmd)}
+            scan, data = _split_heredocs(cmd, data_only=True)
+            texts = {scan, GIT_GLOBALS.sub("git", scan)}
             if any(re.search(pat, text) for pat in rules.get("bash", []) for text in texts):
                 out.append(v("command matches policy"))
             elif rules.get("env_dump") and _dumps_env(cmd):
@@ -408,6 +530,8 @@ def check_input(  # noqa: C901
                 out.append(v("command reads a credential file"))
             elif rules.get("push_main") and (why := _pushes_main(cmd, cwd)):
                 out.append(v(why))
+            elif rules.get("write_content_secret_scan") and data and (hits := scanner.scan_text(data, "<heredoc>")):
+                out.append(v("heredoc contains secret(s): " + ",".join(sorted({h.rule_id for h in hits}))))
         if tool in WRITE_TOOLS:
             raw = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
             if raw:

@@ -5,7 +5,7 @@ Source: `~/.claude/` (`C:\Users\<user>\.claude\` on Windows). Copy back to resto
 | File | Target | Purpose |
 |---|---|---|
 | `settings.json` | `~/.claude/settings.json` | Permissions, model, hooks, plugins, output style |
-| `CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions: terse token-optimized replies; imports `RTK.md` |
+| `CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions: short, readable replies; imports `RTK.md` |
 | `RTK.md` | `~/.claude/RTK.md` | Tells the model command output is pre-filtered by RTK |
 | -- (not in repo) | `~/.claude/VAULT.md` | Optional, machine-local: vault path + rules, imported by `CLAUDE.md` (`@VAULT.md`). Missing file → no vault. Keeps local paths out of the copied `CLAUDE.md` |
 | `output-styles/conversation-terse.md` | `~/.claude/output-styles/` | Output style selected in `settings.json` |
@@ -20,7 +20,8 @@ Never copy: `.credentials.json`, `history.jsonl`, `projects/`, `sessions/`, cach
 
 ## Settings summary
 
-- **Model:** `sonnet`, effort `high` (Sonnet 5.5 also `high` via `modelSettings`).
+- **Model:** `sonnet`; effort `medium` for Sonnet 5.6 and Opus 5.6 via `modelSettings` (one entry per model ID; 5.5 and newer ignore a top-level `effortLevel`). The aliases mean 5.6 from Claude Code v2.1.354.
+- **Data retention:** Opus 5.6 needs 30-day data retention. An organization with [zero data retention](https://code.claude.com/docs/en/zero-data-retention#model-availability-under-zdr) that is not cleared for it sets `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`.
 - **Permissions:** `defaultMode: auto` (classifier decides Bash/Edit/Write);
   allow only Read/Glob/Grep/WebFetch; `deny` force-push / push to main (also
   `rtk`-prefixed), `rm -rf /` and `~`, reads of `.env*`, `*.pem`, `*.key`,
@@ -30,7 +31,7 @@ Never copy: `.credentials.json`, `history.jsonl`, `projects/`, `sessions/`, cach
 - **WebFetch is allowed globally** (no prompt). With prompt injection in fetched or read content it is an exfiltration channel (data in the URL); remove `WebFetch` from `allow` if you prefer a prompt per fetch.
 - **Tokens:** `bashOutputMaxChars 15000`, `promptSuggestionEnabled false`,
   env `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`, env `CLAUDE_CODE_SUBAGENT_EFFORT=medium` (subagents without their own
-  `effort` no longer inherit `high`), `disableClaudeAiConnectors`
+  `effort` do not inherit a higher session level), `disableClaudeAiConnectors`
   (claude.ai Gmail/Drive/Calendar/Docs not loaded in Claude Code),
   `syncClaudeAiSkills` / `syncClaudeAiPlugins` `false` (claude.ai-synced skills and
   plugins add ~9 KB of descriptions to every session and subagent).
@@ -38,9 +39,8 @@ Never copy: `.credentials.json`, `history.jsonl`, `projects/`, `sessions/`, cach
 - **Privacy:** `cleanupPeriodDays 14`.
 - **Status line:** `python ~/.claude/statusline.py` (needs Python on `PATH`).
 - **Attribution:** empty commit/PR trailers.
-- **Hooks:**
+- **Hooks** (user scope states `disableAllHooks: false`: since v2.1.353 the user value beats a project's `.claude/settings.json`, so a cloned repo should not be able to switch the guard off; not tested here):
   - `PreToolUse` Bash → `rtk hook claude` (rewrites commands to filtered `rtk <cmd>`).
-  - `UserPromptSubmit` → injects the terse-mode reminder each turn.
   - `Notification` → three system beeps (PowerShell, Windows-only). On macOS/Linux delete the `Notification` block or replace the command (e.g. `osascript -e beep` on macOS, `printf ''` or `paplay` on Linux).
   - `PreToolUse` / `PostToolUse` (Bash, PowerShell, Write, Edit, Read, WebFetch, Grep) → `guard.sh pre|post`;
     the pre hook has `onFailure: block` (v2.1.295+): guard can't start / times out → call blocked.

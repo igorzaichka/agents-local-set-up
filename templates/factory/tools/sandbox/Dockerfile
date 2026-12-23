@@ -5,7 +5,7 @@ ENV LANG=C.UTF-8
 
 # ---------------------------------------------------------------------------------------------------------------------
 FROM base AS agent
-ARG CLAUDE_CODE_VERSION=2.1.326
+ARG CLAUDE_CODE_VERSION=2.1.357
 ARG BACKLOG_VERSION=1.54.0
 
 RUN apt-get update \

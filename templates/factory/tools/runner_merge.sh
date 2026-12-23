@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # One-shot runner merge: result check -> wip commit -> merge main -> changelog normalise -> (gate) -> merge-worktree.sh.
 # usage: tools/runner_merge.sh <worktree-path> <slug> <commit-msg-file>
-# Run from the main checkout. Slice count is read from <wt>/.speckit/<slug>/plan.md (`Slices` line, S1..Sk).
-# The standalone `tools/verify.sh` full run happens only when `git merge main` changed the worktree HEAD; an unchanged
-# tree is not verified a second time here (merge-worktree.sh runs tools/merge-gate.sh if the project has one).
+# Run from the main checkout. Slice count = highest S<k> declared in the `Slices:` block of <wt>/.speckit/<slug>/plan.md,
+# or reviewed in review.md, whichever is higher.
+# `tools/verify.sh all` always runs before the merge; steps the orchestrator's final gate proved on this tree are cached.
 # Output is teed to <main>/.verify-logs/backlog-runner/m<id>-<n>.log (n = highest existing + 1, never overwritten;
 # RUNNER_LOGDIR overrides the dir). After a successful merge the costs.md and state.md rows (short hash of main HEAD)
 # are appended in that dir, then unregistered dirs under <main>/.claude/worktrees/ are pruned (non-fatal; RUNNER_RM
@@ -86,9 +86,41 @@ if [ ! -f "$msg" ] && [[ "${slug,,}" =~ ^([a-z]+-[0-9]+)-(.+)$ ]]; then
 fi
 [ -f "$msg" ] || { echo "[E004] missing msgfile $msg"; exit 2; }
 
-# Slice count = highest S<k> id named in plan.md (a one-slice spec has S1 only).
-slices=$(grep -oE '\bS[0-9]+\b' "$plan" | tr -d S | sort -n | tail -1 || true)
-slices="${slices:-1}"
+# Highest slice declared in the `Slices:` block: the text after `Slices:` and the lines below it, up to the next heading
+# or `Key:` line. Slices stand at the start of an item (`S1: a ; S2: b`, `S1, S2`, `S1..S3`, `- S2: ...`, `1. S1: ...`).
+# Any other S<n> (a story id, S3 storage) is not a slice.
+declared_slices() {
+  "$py" -I - "$plan" <<'PY'
+import re, sys
+
+lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+item = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?[*_`]*S\d")
+block = []
+for n, line in enumerate(lines):
+    if m := re.match(r"^[\s*_-]*Slices[*_]*:[*_]*(.*)", line):
+        block, blank = [m[1]], False
+        for nxt in lines[n + 1 :]:
+            if not nxt.strip():
+                blank = True
+            elif item.match(nxt) or not (blank or re.match(r"\s*#|[\s*_-]*[A-Z][\w ]*[*_]*:", nxt)):
+                block.append(nxt)
+                blank = False
+            else:
+                break
+        break
+END = r"(?=[*_`]*\s*(?:$|[:;,|(]|\.|--?|[\u2013\u2014\u2026]|->|\u2192|and\b))"
+START = r"(?:^\s*(?:[-*+]\s+|\d+[.)]\s+)?|[;,|]\s*|\.\.+\s*|\s[-\u2013\u2014]\s*|[\u2013\u2014\u2026]\s*|(?:->|\u2192|\band)\s*)"
+found = [int(d) for line in block for d in re.findall(START + r"[*_`]*S(\d+)" + END, line)]
+found += [int(d) for line in block for d in re.findall(r"S\d+-S?(\d+)" + END, line)]
+if found:
+    sys.stdout.write(str(max(found)))  # no newline: on Windows it would be \r\n
+PY
+}
+# A slice added after planning has a review entry but may be missing from the line: count it too.
+reviewed_slices() { sed -nE 's/^## S([0-9]+) cycle .*/\1/p' "$wt/.speckit/$slug/review.md" 2>/dev/null || true; }
+declared="$(declared_slices)"
+[ -n "$declared" ] || { echo "[E004] $plan has no \`Slices:\` line (\`Slices: S1 (all)\` for one slice)"; exit 2; }
+slices=$(printf '%s\n' "$declared" "$(reviewed_slices)" | sort -n | tail -1)
 
 echo "review: persist_review check $slug --slices $slices"
 (cd "$wt" && "$py" tools/factory/persist_review.py check "$slug" --slices "$slices") ||
@@ -109,15 +141,14 @@ after=$(git -C "$wt" rev-parse HEAD)
 
 [ -f "$wt/CHANGELOG.md" ] && "$py" "$here_dir/factory/changelog_normalize.py" --fix "$wt/CHANGELOG.md"
 
-if [ "$before" != "$after" ]; then
-  echo "main brought changes: tools/verify.sh in worktree"
-  # shellcheck disable=SC2086 # RUNNER_VERIFY_STEPS holds multiple steps; word splitting intended
-  (cd "$wt" && bash tools/verify.sh ${RUNNER_VERIFY_STEPS:-all}) ||
-    { echo "[E004] verify red in $wt"; exit 4; }
-  wip_commit
-else
-  echo "main unchanged vs worktree base: skip standalone verify (merge gate covers it)"
-fi
+# Always: "approved" says nothing about the full gate (it runs after the last review, and that run may be red or missing).
+# Steps already proven on this exact tree print `(cached)`, so an unchanged tree costs seconds.
+[ "$before" = "$after" ] || echo "main brought changes"
+echo "tools/verify.sh in worktree"
+# shellcheck disable=SC2086 # RUNNER_VERIFY_STEPS holds multiple steps; word splitting intended
+(cd "$wt" && bash tools/verify.sh ${RUNNER_VERIFY_STEPS:-all}) ||
+  { echo "[E004] verify red in $wt"; exit 4; }
+wip_commit
 
 rc=0
 "$merge_sh" "$wt" "$msg" || rc=$?

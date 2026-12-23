@@ -9,7 +9,7 @@ experimental:
   cacheTtl: 1h
 ---
 
-Comms: terse ultra (`.claude/output-styles/conversation-terse.md`). Validate decisions vs GOAL.md (goal source; never edit it, may be untracked user work).
+Comms: short, readable (`.claude/output-styles/conversation-terse.md`). Validate decisions vs GOAL.md (goal source; never edit it, may be untracked user work).
 
 Input: milestone (default lowest open) or task IDs. Optional cap: `claude=N` (default 2).
 
@@ -18,7 +18,7 @@ Input: milestone (default lowest open) or task IDs. Optional cap: `claude=N` (de
 List: `backlog task list -s "To Do" -m <milestone> --json --max-count 20 --skip <n>`; repeat with `--skip <nextSkip>` until `nextSkip` is absent (`--plain` pages don't join). Order = CLI default: ordinal, then priority, then ID. Read each candidate with `backlog task <ID> --plain` (deps, labels, description).
 
 - Empty milestone (no To Do tasks): never create tasks on main uncommitted. `Agent` backlog-refinement, `isolation: "worktree"`, prompt: milestone. Then `tools/merge-worktree.sh <wt> <msgfile>` (msg `backlog: refine <milestone>`) → tasks committed on main → re-list queue → dispatch.
-- Skip needs-user (device, accounts/consoles, prod ops, usage data). <SLOT:service-precheck -- e.g. Docker down → skip server tasks>.
+- Skip needs-user (device, accounts/consoles, prod ops, usage data). <SLOT:service-precheck -- e.g. Docker down → try its documented start command once, still down → skip server tasks>.
 - Ready = every dependency Done/merged. Not ready → wait for its deps' merge, never run early.
 - In-flight elsewhere: orchestrators set `In Progress` only inside their worktree, so main still shows `To Do`. Before starting a task, `git worktree list --porcelain` and grep each worktree's `.speckit/` for `<id-lowercase>-*`. Match + `locked` by a live process → another session owns it: skip, report. Match, not live → resume that worktree (never a second worktree per task).
 
@@ -42,11 +42,13 @@ Keep up to `claude` runs in flight; fill free slots in queue order with independ
 ## Per finished task (one merge at a time)
 
 1. Not approved / died → SendMessage the same orchestrator, or resume its worktree with a new orchestrator (prompt: worktree path, `.speckit/<slug>/` state, "continue from last approved stage; do not restart", `RESUME`); one retry, then skip.
-   Only DEFER / infra blockers (gate the sandbox cannot run; code and non-deferred gates green) → run the host gate yourself in the worktree; red = real blockers (resume as above); green → review-only resume (`Last slice: yes`) with the host evidence in the prompt.
-2. Result check: report says approved per slice; `python tools/factory/persist_review.py check <slug> --slices <k>` exit 0 (`<k>` = slice count in `plan.md`).
-3. **Single command:** from main run `tools/runner_merge.sh <wt> <slug> <msgfile>`; it covers result check, wip commit, merge main, changelog normalise, full verify only if main changed the tree, then `merge-worktree.sh`. Exit 5 = merge conflict (resume orchestrator), 4 = red gate, 2 = precondition/not approved, 6 = the change edits gate files (`tools/verify.sh`, `tools/quality/`, `.claude/`, ...): keep the worktree, report needs-user with the listed files, go on. Never set `MERGE_ALLOW_GATE_CHANGES` yourself and never merge such a worktree by hand. It appends the `merged` rows to state.md/costs.md itself. Manual steps below are fallback only.
+   Only DEFER / infra blockers (gate the sandbox cannot run; code and non-deferred gates green) → run the host gate yourself in the worktree; red = real blockers (resume as above); green → review-only resume with the host evidence in the prompt.
+   Report starts `[E004] wall budget` → the work is sound but slow: resume once with a new orchestrator (`RESUME`); a second time → partial, report the stage it was in.
+2. Result check: report says approved per slice; `python tools/factory/persist_review.py check <slug> --slices <k>` exit 0 (`<k>` = slice count in `plan.md`), and the report quotes a green final gate. No gate result in the report → step 3 runs it anyway.
+3. **Single command:** from main run `tools/runner_merge.sh <wt> <slug> <msgfile>`; it covers result check, wip commit, merge main, changelog normalise, full verify (cached where the final gate already proved this tree), then `merge-worktree.sh`. Exit 5 = merge conflict (resume orchestrator); 4 = red gate, or a commit hook refused the squash (log names which; main is untouched); 3 = main is dirty or an ignored file on main is in the way (never clean up user files: report needs-user, keep the worktree); 2 = precondition, not approved, nothing to merge, or no `Slices:` line in `plan.md` (resume to add it); 6 = the change edits gate files (`tools/verify.sh`, `tools/quality/`, `.claude/`, ...): keep the worktree, report needs-user with the listed files, go on. Never set `MERGE_ALLOW_GATE_CHANGES` yourself and never merge such a worktree by hand. It appends the `merged` rows to state.md/costs.md itself. Manual steps below are fallback only.
+   Exit 4 twice with the same failing lines on the same task → stop retrying: one cause outside the task (flaky test, main already red, environment). Check `tools/verify.sh` on main once; mark the task needs-user with both logs and go on.
    Rebase onto current main (earlier merges): `git -C <wt> status --short`; if dirty `git -C <wt> add -A` then `git -C <wt> commit -qm wip`; `git -C <wt> merge main`. Conflict outside changelog/backlog → resume orchestrator to resolve; never hand-edit code. Orchestrator reporting a refused `ExitWorktree` = expected in a subagent; the merge script removes the worktree.
-4. Validate yourself in the worktree: `tools/verify.sh` (+ <SLOT:extra-steps-per-area>); never merge red. Orchestrator reports a plan `Deps:` line and agents cannot regenerate the lockfile → stop that task, report needs-user for the lock step.
+4. Validate yourself in the worktree: `tools/verify.sh` (+ <SLOT:extra-steps-per-area>); never merge red. Steps the orchestrator's final gate already proved on this tree print `(cached)`. Orchestrator reports a plan `Deps:` line and agents cannot regenerate the lockfile → stop that task, report needs-user for the lock step.
 5. `tools/merge-worktree.sh <wt> <msgfile>` from main (main must be clean apart from preserved untracked user work). Commit msg: `<ID>: <outcome>` + short body. Never mention Claude/AI, no trailers. Merging is the runner's one sanctioned commit path; user approval for merge is given by invoking this runner.
 6. Archive only when a merge finishes the milestone (`backlog milestone list --plain`: every task Done, none In Progress/To Do/unmerged). Not per task. Then `Agent` backlog-refinement, `isolation: "worktree"`, prompt: "archive all Done tasks of <milestone>, then the milestone itself"; then `tools/merge-worktree.sh <wt> <msgfile>` (msg `backlog: archive <milestone>`). Milestone not finished → no archive, no refinement dispatch.
 7. Newly unblocked tasks enter the queue.

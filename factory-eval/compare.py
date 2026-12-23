@@ -7,6 +7,8 @@ Usage:
 Runs are grouped by task (result.json `task`); each task is compared with its own baseline entry.
 Checks: every run must pass every check (a check's pass rate below 100 % fails the eval).
 Measures (median over runs, lower is better): a value above baseline x (1 + tolerance) is a regression.
+The Claude Code version and the models of the runs are printed next to the baseline's, with a NOTE when the baseline has
+no model or another one: its numbers then say as much about the model as about the template.
 Runs vary (model sampling), so compare medians of >= 2 runs and keep the tolerance wide.
 Exit 0 ok, 1 a check failed, 3 a measure regressed, 2 bad input / no baseline.
 """
@@ -50,13 +52,45 @@ def summarize(runs: list[dict]) -> dict:
     return {
         "runs": len(runs),
         "revs": sorted({r.get("rev", "?") for r in runs}),
+        **summarize_models(runs),
         "checks": checks,
         "measures": measures,
     }
 
 
+def summarize_models(runs: list[dict]) -> dict:
+    stages = sorted({s for r in runs for s in r.get("models") or {}})
+    return {
+        "claude_versions": sorted({r["claude_version"] for r in runs if r.get("claude_version")}),
+        "models": {s: sorted({m for r in runs for m in (r.get("models") or {}).get(s, [])}) for s in stages},
+    }
+
+
+def model_text(models: dict[str, list[str]] | None) -> str:
+    """One name when every stage ran on the same model, else `stage model` pairs."""
+    if not models:
+        return "not recorded"
+    if len({tuple(m) for m in models.values()}) == 1:
+        return "/".join(next(iter(models.values())))
+    return ", ".join(f"{stage} {'/'.join(m)}" for stage, m in sorted(models.items()))
+
+
+def model_lines(cur: dict, base: dict | None) -> list[str]:
+    now, was = cur.get("models") or {}, (base or {}).get("models") or {}
+    versions = [", ".join((s or {}).get("claude_versions") or []) or "not recorded" for s in (cur, base)]
+    lines = [
+        f"claude: {versions[0]} (baseline {versions[1]})",
+        f"models: {model_text(now)} (baseline {model_text(was)})",
+    ]
+    if base and not was:
+        lines.append("NOTE the baseline has no model recorded: a difference below may come from the model")
+    elif any(now[s] != was[s] for s in now.keys() & was.keys()):
+        lines.append("NOTE different model than the baseline: a difference below may come from the model")
+    return lines
+
+
 def compare(cur: dict, base: dict | None, tolerance: float = TOLERANCE) -> tuple[list[str], int]:
-    lines, rc = [f"runs: {cur['runs']}  rev: {', '.join(cur['revs'])}"], EXIT_OK
+    lines, rc = [f"runs: {cur['runs']}  rev: {', '.join(cur['revs'])}", *model_lines(cur, base)], EXIT_OK
     for c, rate in cur["checks"].items():
         ok = rate == 1.0
         lines.append(f"{'PASS' if ok else 'FAIL'} check {c} ({rate:.0%} of runs)")

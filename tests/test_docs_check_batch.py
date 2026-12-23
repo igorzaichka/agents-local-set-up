@@ -195,7 +195,7 @@ class Request(unittest.TestCase):
 
     def test_request_uses_only_what_the_model_accepts(self):
         params = dcb.build("doc-001", "a.md", DOC, self.args())["params"]
-        self.assertEqual("claude-sonnet-5-5", params["model"])
+        self.assertEqual("claude-sonnet-5-6", params["model"])
         self.assertTrue(set(params) <= {"model", "max_tokens", "output_config", "system", "tools", "messages"})
         fetch = next(t for t in params["tools"] if t["name"] == "web_fetch")
         self.assertIs(False, fetch["use_cache"])

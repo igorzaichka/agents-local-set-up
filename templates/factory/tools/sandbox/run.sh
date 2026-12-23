@@ -7,8 +7,9 @@
 #   --remove   delete the volume; refused while it holds work the host lacks, unless --force
 # The code goes in as a git bundle of main on stdin (no mount, no remote, no docker socket); the agent sits on an --internal
 # network whose only way out is a squid proxy with an allowlist (allowed-domains.txt). The volume keeps clone, worktrees,
-# logs and HOME, so a rerun resumes. Result back: bash tools/sandbox/fetch.sh. Env: SANDBOX_MEMORY, SANDBOX_CPUS (optional).
-# Exit: claude's own code for a model run; 2 refused (precondition, running, sandbox/host diverged, unmerged work); 1 other.
+# logs and HOME, so a rerun resumes. Result back: bash tools/sandbox/fetch.sh. Env (optional): SANDBOX_MEMORY, SANDBOX_CPUS,
+# SANDBOX_TIMEOUT (limit for one model run, as in `timeout`: 90m, 6h; default 24h, 0 = none).
+# Exit: claude's own code for a model run, 124 at the time limit, 1 when its background agents were cut off; 2 refused (precondition, running, sandbox/host diverged, unmerged work); 1 other.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 usage="usage: bash tools/sandbox/run.sh [--name NAME] [--check | --shell | --remove [--force]] [PROMPT...]"
@@ -110,7 +111,8 @@ for w in AUTHOR COMMITTER; do
   [ -z "$gmail" ] || args+=(-e "GIT_${w}_EMAIL=$gmail")
 done
 case "$mode" in
-  run) for v in CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY; do [ -z "${!v:-}" ] || args+=(-e "$v"); done # by name, never the value
+  run) [ -z "${SANDBOX_TIMEOUT:-}" ] || args+=(-e "SANDBOX_TIMEOUT=$SANDBOX_TIMEOUT")
+       for v in CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY; do [ -z "${!v:-}" ] || args+=(-e "$v"); done # by name, never the value
        cmd=(run "$prompt") ;;
   check) cmd=(check) ;;
   shell) args+=(-i); { [ -t 0 ] && [ -t 1 ]; } && args+=(-t); cmd=(shell) ;;

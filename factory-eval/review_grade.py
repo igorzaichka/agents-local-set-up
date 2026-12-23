@@ -10,6 +10,7 @@ Outcomes, defect case: `caught` (changes requested, one Blocking item matches th
 `invalid`: no verdict, a failed session, or the dispatcher did not pass the prompt on unchanged.
 Measures: recall = caught / defect runs; false-flag rate = false flags / clean runs. The key is a set of regexes:
 read the printed items of every `wrong-reason` before trusting a number.
+Claude Code version and models (from the messages) are recorded, stored in the baseline and compared as in compare.py.
 Exit 0 ok, 1 an invalid run, 2 bad input, 3 recall or false-flag rate worse than the baseline by more than TOLERANCE.
 """
 
@@ -23,6 +24,8 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_run import claude_version, load_events, models_used  # noqa: E402
+from compare import model_lines, summarize_models  # noqa: E402
 from review_cases import BY_NAME, CASES, Case  # noqa: E402
 
 BASELINE = Path(__file__).resolve().parent / "review-baseline.json"
@@ -31,18 +34,6 @@ VERDICT_RE = re.compile(r"^[#*\s]*Verdict:[*\s]*(approved|changes-requested)\b",
 SECTION_RE = re.compile(r"^[#*\s]*(Non-blocking|Blocking|Follow-ups?|Checked|Evidence|Summary)\b", re.I)
 BULLET_RE = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")
 TAG_RE = re.compile(r"\[(?:style|logic)")
-
-
-def load_events(path: Path) -> list[dict]:
-    events = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            ev = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(ev, dict):
-            events.append(ev)
-    return events
 
 
 def _blocks(ev: dict) -> list[dict]:
@@ -105,6 +96,8 @@ def grade(case: Case, events: list[dict], prompt: str) -> dict:
         "blocking": items,
         "cost_usd": result.get("total_cost_usd"),
         "seconds": round(result.get("duration_ms", 0) / 1000),
+        "claude_version": claude_version(events),
+        "models": models_used(events, main="dispatcher"),
     }
 
 
@@ -125,12 +118,14 @@ def summarize(runs: list[dict]) -> dict:
         "recall": _rate(sum(r["outcome"] == "caught" for r in defects), len(defects)),
         "false_flag_rate": _rate(sum(r["outcome"] == "false-flag" for r in clean), len(clean)),
         "cost_usd": round(sum(r.get("cost_usd") or 0 for r in runs), 2),
+        **summarize_models(runs),
         "cases": dict(per_case),
     }
 
 
 def compare(cur: dict, base: dict | None) -> tuple[list[str], int]:
     lines, worse = [f"runs: {cur['runs']}  invalid: {cur['invalid']}  cost: ${cur['cost_usd']}"], False
+    lines += model_lines(cur, base)
     for name, sign in (("recall", 1), ("false_flag_rate", -1)):
         now, was = cur[name], (base or {}).get(name)
         bad = now is not None and was is not None and sign * (was - now) > TOLERANCE

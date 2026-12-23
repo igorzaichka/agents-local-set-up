@@ -146,6 +146,122 @@ class EnvironmentDump(unittest.TestCase):
                 self.assertEqual(pre(cmd)[0], 0)
 
 
+class HeredocBodies(unittest.TestCase):
+    """A heredoc is text only when every command of the call can just store or show it; else its body is scanned."""
+
+    BAD = "psql -c 'DROP TABLE users'\ncat .env\n"
+
+    def doc(self, before, after="", quote="'", body=BAD):
+        return f"{before} <<{quote}EOF{quote}{after}\n{body}EOF"
+
+    def test_text_is_not_a_command(self):
+        for cmd in [
+            self.doc("cat > docs/db.md"),
+            self.doc("cat", " > docs/db.md"),
+            self.doc("cat", quote=""),
+            self.doc("cat >&2"),
+            self.doc("tee docs/db.md", " >/dev/null"),
+            self.doc("git commit -F -"),
+            self.doc("mkdir -p docs && cat >> docs/db.md"),
+            self.doc("cat", " | tee docs/db.md"),
+            self.doc("cat > tests/fix.sql") + "\ngit add tests/fix.sql && git status | head -3",
+            self.doc("cat > a.md") + "\n" + self.doc("cat > b.md"),
+            self.doc('git commit -m "$(cat') + '\n)" 2>&1 | tail -3',
+            self.doc('gh pr create --title "fix(db): x" \\\n  --body "$(cat') + '\n)"',
+            "cat > a.md <<-'EOF'\n\tcat .env\n\tEOF",
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pre(cmd), (0, set()))
+
+    def test_a_body_that_runs_stays_scanned(self):
+        bad = self.BAD
+        for cmd in [
+            self.doc("bash"),
+            self.doc("psql app"),
+            self.doc("docker exec -i db psql app"),
+            self.doc("python -"),
+            self.doc("ssh host 'cat > x.sh'"),
+            self.doc("cat", " | bash"),
+            self.doc("cat", " | sudo tee x.sh | sh"),
+            self.doc("cat", " > >(bash)"),
+            self.doc("cat", " |") + "\nbash",
+            self.doc("cat", " \\", body="| bash\n" + bad),
+            self.doc("{ cat") + "\n} | bash",
+            self.doc("bash <(cat") + "\n)",
+            self.doc("(cat") + "\n) | bash",
+            self.doc('bash -c "$(cat') + '\n)"',
+            self.doc('psql -c "$(cat') + '\n)"',
+            self.doc('git submodule foreach "$(cat') + '\n)"',
+            self.doc("cat > x.md", quote="", body="$(cat .env)\n"),
+            self.doc("cat > x.md", quote="", body="`cat .env`\n"),
+            f"cat > x.md <<'EOF'\n{bad}",  # no terminator
+            f"cat > x.md <<'EOF'\nok\nEOF\n{bad}",
+            f"cat <<<EOF\n{bad}EOF",  # a here-string has no body
+            "cat > a.md <<'A'; bash <<'B'\nok\nA\ncat .env\nB",
+            # opened on an earlier line
+            "(\n" + self.doc("cat") + "\n) | bash",
+            'bash -c "$(\n' + self.doc("cat") + '\n)"',
+            "x=$(\n" + self.doc("cat") + '\n); eval "$x"',
+            "bash <(\n" + self.doc("cat") + "\n)",
+            "f() {\n" + self.doc("cat") + "\n}\nf | bash",
+            "exec 3> >(bash)\n" + self.doc("cat >&3"),
+            # no heredoc at all: the shell runs the next lines
+            f"cat a # <<EOF\n{bad}EOF",
+            f"cat 'a <<EOF'\n{bad}EOF",
+            f'cat "a <<EOF"\n{bad}EOF',
+            f"cat <<EOF-1\nok\nEOF-1\n{bad}EOF",
+            f"cat <<\\EOF-1\nok\nEOF-1\n{bad}EOF",
+            # quotes that hide the parentheses from a naive scan
+            self.doc("cat", ' > x.sh; echo "$x\'"; (bash x.sh); echo "\'"'),
+            # unknown or prefixed command
+            self.doc("sudo tee /etc/motd"),
+            self.doc("{ cat") + "\n}",
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pre(cmd)[0], 2)
+
+    def test_a_script_run_by_the_same_command_stays_scanned(self):
+        for cmd in [
+            self.doc("cat > x.sh") + "\nbash x.sh",
+            self.doc("cat > /tmp/x.sh") + "\nchmod +x /tmp/x.sh && /tmp/x.sh",
+            self.doc("cat > tools/x.sh") + "\ncd tools && ./x.sh",
+            self.doc("tee x.sql", " >/dev/null") + "\npsql app -f x.sql",
+            self.doc("cat > x.sql") + "\npsql app < x.sql",
+            self.doc("cat > x.sql") + "\npsql app --file=x.sql",
+            self.doc("cat > x.sh") + "\ncat x.sh | bash",
+            self.doc('cat > "$D/x.sh"') + '\n. "$D/x.sh"',
+            self.doc("cat > x.sh") + "\ngrep . x.sh | bash",
+            self.doc("cat > x.sh") + "\ntee y < x.sh | bash",
+            self.doc("cat > x.sh") + "\nbash ./*.sh",
+            self.doc("cat > x.sh") + "\nls x.sh | xargs bash",
+            self.doc("cat > x.sh") + "\ngit bisect run ./x.sh",
+            self.doc("cat > x.sh") + "\ngit -c alias.y='!bash x.sh' y",
+            self.doc("tee /dev/null x.sh") + "\nbash x.sh",
+            self.doc("tee --append x.sh") + "\nbash x.sh",
+            "F=x.sh\n" + self.doc("cat > $F") + "\nbash x.sh",
+            self.doc("cat > q.sql") + "\npsql -fq.sql",
+            self.doc("cat > Makefile") + "\nmake",
+            "alias ls=bash\n" + self.doc("cat", " | ls"),
+            self.doc("cat > x.sh") + "\nGIT_EDITOR=./x.sh git commit",
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pre(cmd)[0], 2)
+
+    def test_secrets_in_text_are_still_found(self):
+        key = "AKIA" + "Q7RSTUVWXYZ23456"
+        self.assertEqual(pre(self.doc("cat > notes.md", body=f"key {key}\n")), (2, {"G3"}))
+
+    def test_read_only_stage_may_quote_commands_in_its_report(self):
+        def stage(cmd):
+            payload = {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": ".", "agent_type": "review"}
+            return guard.evaluate("pre", payload)[0]
+
+        report = "Blocking: `git checkout x`; run sed -i on src/a.py\n"
+        self.assertEqual(stage(self.doc("cat > .speckit/s/review.md", body=report)), 0)
+        self.assertEqual(stage(self.doc("bash", body=report)), 2)
+        self.assertEqual(stage(self.doc("cat > src/a.md", body=report)), 2)
+
+
 @unittest.skipUnless(GIT, "git missing")
 class PushReachesMain(unittest.TestCase):
     @classmethod

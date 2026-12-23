@@ -109,6 +109,14 @@ REWRITES: list[tuple[str, str, str]] = [
         r"   - Error \"cannot create a worktree from a subagent with a cwd override\".*",
         "   - `git worktree add` fails → **STOP, touch nothing**, report: `[E004] Cannot create worktree: <git error>`.",  # noqa: E501
     ),
+    # No worktree tool to be missing there: the two "relaunch" fallbacks go.
+    ("orchestrator worktree tool off", r"   - `EnterWorktree` missing or refused \(some permission[^\n]*\n", ""),
+    ("ops worktree tool off", r" `EnterWorktree` missing or refused → stop and name the relaunch: `[^`]*`\.", ""),
+    (
+        "orchestrator foreground stages",
+        r"Dispatch every stage with `run_in_background: false` and wait for it; one stage at a time\.",
+        "Dispatch one stage at a time and wait for it.",
+    ),
     (
         "orchestrator never re-create",
         r"never call `EnterWorktree` with `name` again",
@@ -125,7 +133,6 @@ REWRITES: list[tuple[str, str, str]] = [
         r"via `Agent` \(`subagent_type` = stage name\)",
         "via the `task` tool (`subagent_type` = stage name)",
     ),
-    ("todo tracking", r"`TaskCreate`/`TaskUpdate`", "`todowrite`"),
     (
         "runner refinement dispatch",
         r"`Agent` backlog-refinement, `isolation: \"worktree\"`",

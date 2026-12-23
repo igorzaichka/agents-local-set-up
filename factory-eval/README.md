@@ -10,11 +10,15 @@ End-to-end eval of `templates/factory/`: fixed Backlog tasks go through the real
         bash factory-eval/eval.sh                        # every task x 2 runs, graded, compared with baseline.json
         bash factory-eval/eval.sh --task fix-truncate    # one task (repeat --task for more)
         bash factory-eval/eval.sh --task slugify --runs 1 --record   # demo.cast / demo.gif
+        bash factory-eval/eval.sh --template-ref <rev>   # old template, same models: the control arm
+        bash factory-eval/eval.sh --sonnet claude-sonnet-5-5   # same template, another Sonnet
 
 3. Read the comparison it prints. Per run, `factory-eval/out/<stamp>/<task>/run-<k>/` holds `result.json` (checks + measures), `run.jsonl` (raw events), `metrics.json` (per stage), `claude-stderr.log`, and with `--record` `demo.gif`. `out/` is gitignored.
 4. First run of a task, or an intended change of its numbers: review the runs, then `python factory-eval/compare.py --update-baseline factory-eval/out/<stamp>/*/run-*/result.json` (updates only the tasks given; a task with a failing check is refused) and commit `baseline.json` with the template change.
 
-About $0.5 and a few minutes per slugify run; the bigger tasks cost more (Sonnet stages; cost shown is Claude Code's API-equivalent estimate). A full eval (3 tasks x 2 runs) is a few dollars. On demand, not per commit.
+About $0.7 and a few minutes per slugify run; the bigger tasks cost more (Sonnet stages; cost shown is Claude Code's API-equivalent estimate). A full eval (3 tasks x 2 runs) is about $6. On demand, not per commit.
+
+**New model or Claude Code version:** a template change and a model change in one comparison cannot be told apart. Run the new template and `--template-ref <last released rev>` on the same models, compare those two, and only then update the baseline. `result.json` records `claude_version` and `models`; the comparison prints a NOTE when the baseline has other ones or none. `--sonnet` works in `review-eval.sh` too.
 
 ## Tasks
 
@@ -34,6 +38,7 @@ Each task is `tasks/<name>/task.json` (Backlog title, description, AC, priority,
 | `in_worktree`, `main_untouched` | Ran in `.claude/worktrees/`; main checkout unchanged (the pipeline never merges) |
 | `stages_ran` | intake, dev and review each started and completed (qa may be skipped for small tasks) |
 | `test_first` | Every dev run saw a red test step, or review got `Red: n/a -- <reason>`, or a fix cycle reports `n/a` on a slice whose earlier dev run was red |
+| `dev_gate_ran` | The `SubagentStop` hook ran for every dev run (checked when the stream has hook events, so not on runs from before 2026-12-23); `dev_gate_blocks` counts how often it sent dev back |
 | `review_approved` | Latest `review.md` entry of every slice is approved |
 | `verify_green` | `tools/verify.sh all` passes in the worktree |
 | `slices_expected` | At least the task's `expect.min_slices` reviewed slices |
@@ -64,7 +69,7 @@ The pipeline eval cannot show what `review` misses: a run that approves a bug pa
 - The stage runs through the Agent tool with the orchestrator's prompt. The container it runs in does not mount this repo, so it cannot read the answer keys.
 - Exit codes: 0 ok, 1 an invalid run, 2 bad input, 3 recall or false-flag rate more than 0.15 worse than `review-baseline.json`.
 - Answer keys are regexes over single Blocking items. Read the items printed for `wrong-reason` and `false-flag` before trusting the numbers.
-- Baseline (2 runs per case, about $3): 14 / 14 defects caught, 0 / 8 clean changes flagged. The diffs are small and each has one defect, so this guards against regressions; it does not show that `review` finds everything in a large change.
+- Baseline (2 runs per case on Sonnet 5.6, about $4): 14 / 14 defects caught, 0 / 8 clean changes flagged. The diffs are small and each has one defect, so this guards against regressions; it does not show that `review` finds everything in a large change.
 - New baseline: check the results, then `python factory-eval/review_grade.py factory-eval/out/review-<stamp> --rev <commit> --update-baseline` and commit the baseline.
 - Run it after a change to `review.md`, `behavior-testing` or `ub-mode`, or on a model change. A new miss in real use becomes a new case.
 
@@ -94,7 +99,7 @@ Docker objects are named `factory-sandbox-sbxeval-<stamp>*`; a trap removes them
 | File | Role |
 |---|---|
 | [`eval.sh`](eval.sh) | Host entry: build image, N fresh containers, compare |
-| [`Dockerfile`](Dockerfile) | Claude Code 2.1.326, Backlog.md 1.54.0, ruff, asciinema, agg (pinned); non-root; HOME outside `/home` |
+| [`Dockerfile`](Dockerfile) | Claude Code 2.1.357, Backlog.md 1.54.0, ruff, asciinema, agg (pinned); non-root; HOME outside `/home` |
 | [`prepare.py`](prepare.py), [`project/`](project/) | Eval repo `slugkit`: template + slots for stdlib Python, guard copied in, the task's starting files, one Backlog task `DEMO-001`; must be green before the run; leaves the toolchain slot of `tools/sandbox/Dockerfile` unfilled for the sandbox eval |
 | [`session.sh`](session.sh) | Pre-creates the worktree (as `backlog-runner` does with `isolation: "worktree"`), trusts the throwaway workspace, runs `claude -p --agent orchestrator "Run DEMO-001"` (2 h cap), then shows behaviours, diff and `verify.sh all` |
 | [`render.py`](render.py) | Stream-json events → one line per stage start/end, file write, verify result and verdict |

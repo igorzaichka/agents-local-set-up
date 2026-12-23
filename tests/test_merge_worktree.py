@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -119,6 +120,215 @@ class GateFiles(Repo):
             self.wt, "tools/merge-worktree.sh", (T / "tools/merge-worktree.sh").read_text("utf-8") + "# edited\n"
         )
         self.assert_refused(self.merge(self.wt / "tools" / "merge-worktree.sh"), "tools/merge-worktree.sh")
+
+
+FIXER = """#!/usr/bin/env bash
+# Like pre-commit's fixers: rewrites staged files, then fails that commit.
+rc=0
+for f in $(git diff --cached --name-only --diff-filter=d); do
+  if grep -q ' $' "$f"; then sed -i 's/ *$//' "$f"; rc=1; fi
+done
+exit $rc
+"""
+
+
+class CommitHooks(Repo):
+    """A commit hook that rewrites files or fails must not kill the merge half-way or leave main dirty."""
+
+    def hook(self, text):
+        p = self.repo / ".git" / "hooks" / "pre-commit"
+        p.parent.mkdir(exist_ok=True)
+        p.write_text(text, encoding="utf-8", newline="\n")
+        p.chmod(0o755)
+
+    def assert_main_clean(self):
+        self.assertEqual(self.main_subject(), "init")
+        self.assertEqual(self.git(self.repo, "status", "--porcelain"), "")
+
+    def test_fixer_gets_one_retry(self):
+        for committed in (False, True):  # True = the runner's `commit --no-verify -m wip`
+            with self.subTest(committed=committed):
+                self.hook(FIXER)
+                self.write(self.wt, "src/app.py", "x = 2   \n")
+                if committed:
+                    self.git(self.wt, "add", "-A")
+                    self.git(self.wt, "commit", "-q", "--no-verify", "-m", "wip")
+                r = self.merge()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual((self.repo / "src/app.py").read_text(encoding="utf-8"), "x = 2\n")
+                self.assertEqual(self.git(self.repo, "status", "--porcelain"), "")
+                self.git(self.repo, "reset", "-q", "--hard", "HEAD~1")
+                self.git(self.repo, "worktree", "add", "-q", "-b", "feature", str(self.wt))
+
+    def test_gate_sees_the_fixed_tree(self):
+        self.write(self.repo, "tools/merge-gate.sh", "! grep -q ' $' src/app.py\n")
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-qm", "gate")
+        self.git(self.wt, "merge", "-q", "main")
+        self.hook(FIXER)
+        self.write(self.wt, "src/app.py", "x = 2   \n")
+        self.git(self.wt, "add", "-A")
+        self.git(self.wt, "commit", "-q", "--no-verify", "-m", "wip")
+        r = self.merge()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_red_hook_refuses_in_the_worktree_and_keeps_its_history(self):
+        self.write(self.wt, "src/app.py", "x = 2\n")
+        self.git(self.wt, "add", "-A")
+        self.git(self.wt, "commit", "-qm", "step one")
+        self.hook("#!/usr/bin/env bash\necho 'lint: bad'; exit 1\n")
+        r = self.merge()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("lint: bad", r.stdout + r.stderr)
+        self.assert_main_clean()
+        self.assertEqual(self.git(self.wt, "log", "-1", "--format=%s").strip(), "step one")
+        self.assertEqual(self.git(self.wt, "status", "--porcelain"), "")
+
+    def test_failed_main_commit_restores_main(self):
+        # Passes in the worktree, rewrites a file and fails on main.
+        self.hook(
+            "#!/usr/bin/env bash\n"
+            '[ "$(git branch --show-current)" = main ] || exit 0\n'
+            "echo hooked >>src/app.py; exit 1\n"
+        )
+        self.write(self.wt, "src/app.py", "x = 2\n")
+        self.write(self.wt, "src/new.py", "y = 1\n")
+        r = self.merge()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assert_main_clean()
+        self.assertFalse((self.repo / "src/new.py").exists())
+        self.assertTrue(self.wt.exists())
+        # What the hook (or a person, meanwhile) wrote on main is kept as a patch, not lost.
+        patch = Path(re.search(r"saved: (.+\.patch)", r.stdout).group(1).strip())
+        self.assertIn("+hooked", patch.read_text(encoding="utf-8"))
+
+    def test_staged_work_on_main_is_saved_too(self):
+        self.hook(
+            "#!/usr/bin/env bash\n"
+            '[ "$(git branch --show-current)" = main ] || exit 0\n'
+            "echo staged >>src/app.py; echo mine >mine.txt; git add src/app.py mine.txt; exit 1\n"
+        )
+        self.write(self.wt, "src/b.py", "b = 2\n")
+        r = self.merge()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        patch = Path(re.search(r"saved: (.+\.patch)", r.stdout).group(1).strip()).read_text(encoding="utf-8")
+        for part in ("+staged", "+mine"):
+            self.assertIn(part, patch)
+        self.assertNotIn("b = 2", patch)  # only what the squash does not hold
+        self.assert_main_clean()
+
+    def test_squash_that_stops_half_way_is_undone(self):
+        # Stands for a locked file on Windows: git has written part of the squash, then fails.
+        real = Path(GIT).as_posix()
+        shim = self.tmp / "bin" / "git"
+        self.write(
+            self.tmp,
+            "bin/git",
+            "#!/usr/bin/env bash\n"
+            'if [ "$1 $2" = "merge --squash" ]; then\n'
+            f'  "{real}" show "$3:src/new.py" >src/new.py; echo half >>src/app.py; exit 1\n'
+            "fi\n"
+            f'exec "{real}" "$@"\n',
+        )
+        shim.chmod(0o755)
+        self.write(self.wt, "src/new.py", "y = 1\n")
+        r = self.merge(PATH=f"{shim.parent}{os.pathsep}{self.env['PATH']}")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assert_main_clean()
+        self.assertFalse((self.repo / "src/new.py").exists())
+        self.assertTrue(self.wt.exists())
+
+    def test_main_edited_while_the_gate_runs_is_not_touched(self):
+        for rel, rc in (("src/app.py", 3), ("notes.txt", 3)):
+            with self.subTest(file=rel):
+                target = (self.repo / rel).as_posix()
+                self.write(self.repo, "tools/merge-gate.sh", f"echo mine >> '{target}'\n")
+                self.git(self.repo, "add", "tools")
+                self.git(self.repo, "commit", "-qm", "gate")
+                self.git(self.wt, "merge", "-q", "main")
+                self.write(self.wt, "src/b.py", f"b = '{rel}'\n")
+                r = self.merge()
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+                self.assertIn("mine", (self.repo / rel).read_text(encoding="utf-8"))
+                self.assertFalse((self.repo / "src/b.py").exists())
+                self.git(self.repo, "checkout", "-q", "--", "src")
+
+    def test_ignored_file_on_main_is_not_overwritten(self):
+        self.write(self.repo, ".verify-logs/keep.txt", "mine\n")
+        self.write(self.wt, ".verify-logs/keep.txt", "theirs\n")
+        self.git(self.wt, "add", "-f", ".verify-logs/keep.txt")
+        r = self.merge()
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertEqual((self.repo / ".verify-logs/keep.txt").read_text(encoding="utf-8"), "mine\n")
+
+
+class RunnerSliceCount(Repo):
+    """runner_merge.sh counts the slices of the `Slices:` lines, not every S<n> in the plan."""
+
+    def setUp(self):
+        super().setUp()
+        for rel in ("tools/runner_merge.sh", "tools/factory/persist_review.py", "tools/factory/changelog_normalize.py"):
+            self.write(self.repo, rel, (T / rel).read_text(encoding="utf-8"))
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-qm", "runner")
+        self.git(self.wt, "merge", "-q", "main")
+        self.stub = self.tmp / "merge.sh"
+        self.stub.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8", newline="\n")
+        self.stub.chmod(0o755)
+
+    def run_with(self, plan, reviewed):
+        self.write(self.wt, ".speckit/t1/plan.md", plan)
+        self.write(
+            self.wt,
+            ".speckit/t1/review.md",
+            "".join(f"## {s} cycle 1 -- Verdict: {v}\n\nVerdict: {v}\n\n" for s, v in reviewed),
+        )
+        env = {
+            **self.env,
+            "RUNNER_MERGE_WORKTREE_SH": self.stub.as_posix(),
+            "RUNNER_LOGDIR": (self.tmp / "l").as_posix(),
+            "PYTHON": sys.executable,
+        }
+        return subprocess.run(
+            [BASH, "tools/runner_merge.sh", self.wt.as_posix(), "t1", self.msg.as_posix()],
+            cwd=self.repo,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_counts(self):
+        ok = "approved"
+        design = "\n## Design\n- files go to S3; covers story S15\n"
+        for name, plan, reviewed, rc in (
+            ("other S<n> ignored", "Slices: S1 (all) -- B1-B8\n" + design, [("S1", ok)], 0),
+            ("one line", "Slices: S1: a -- B1 ; S2: b -- B2\n", [("S1", ok), ("S2", ok)], 0),
+            ("missing review", "Slices: S1: a -- B1 ; S2: b -- B2\n", [("S1", ok)], 2),
+            ("one per line", "**Slices:**\n- S1: a -- B1\n- S2: b -- B2\n" + design, [("S1", ok)], 2),
+            ("slice added after the plan", "Slices: S1 (all)\n", [("S1", ok), ("S2", "changes-requested")], 2),
+            ("no Slices line", "Complexity: small\n" + design, [("S1", ok)], 2),
+            ("commas", "Slices: S1: a, S2: b\n", [("S1", ok)], 2),
+            ("bare list", "Slices: S1, S2, S3\n", [("S1", ok), ("S2", ok)], 2),
+            ("range", "Slices: S1..S3\n", [("S1", ok), ("S2", ok)], 2),
+            ("dash range", "Slices: S1-S3\n", [("S1", ok), ("S2", ok)], 2),
+            ("pipes", "Slices: S1: a | S2: b\n", [("S1", ok)], 2),
+            ("wrapped line", "Slices:\n- S1: a long scope\n  that wraps\n- S2: b\n", [("S1", ok)], 2),
+            ("blank line, numbered list", "Slices:\n\n1. S1: a\n2. S2: b\n\nSee S9.\n", [("S1", ok), ("S2", ok)], 0),
+            ("next key ends the block", "Slices: S1 (all)\nApproach: S3: storage\n", [("S1", ok)], 0),
+            ("S3 is no slice", "Slices: S1: upload to S3 -- B1\n", [("S1", ok)], 0),
+        ):
+            with self.subTest(name):
+                r = self.run_with(plan, reviewed)
+                self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
+
+    def test_red_gate_after_the_approval_is_not_merged(self):
+        # The full gate runs after the last review, so "approved" alone proves nothing about it.
+        self.write(self.repo, "tools/verify.sh", "exit 1\n")
+        self.git(self.repo, "commit", "-qam", "red gate")
+        self.git(self.wt, "merge", "-q", "main")
+        r = self.run_with("Slices: S1 (all)\n", [("S1", "approved")])
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertEqual(self.main_subject(), "red gate")
 
 
 class RedProofRecipe(Repo):

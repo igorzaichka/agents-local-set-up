@@ -112,7 +112,7 @@ class Cases(unittest.TestCase):
             with self.subTest(case=case.name):
                 p = rc.prompt(case, "/w")
                 self.assertTrue(p.startswith("Work in the existing worktree at /w."))
-                for part in ("Red: ", "Verdict: approved", "Slug: ", "Last slice: "):
+                for part in ("Red: ", "Verdict: approved", "Slug: ", "Slice: S1"):
                     self.assertIn(part, p)
                 self.assertNotIn(case.name, p)
                 if case.defect:
@@ -216,6 +216,49 @@ class Baseline(unittest.TestCase):
             self.assertFalse(base.exists())
             self.assertEqual(rg.main([str(Path(d)), "--baseline", str(base)]), 0)
             self.assertEqual(json.loads((run / "result.json").read_text("utf-8"))["outcome"], "caught")
+
+    def test_model_and_claude_version_are_recorded_and_compared(self):
+        events = stream("Verdict: approved")
+        events[0]["message"]["model"] = "claude-sonnet-5-6"
+        events[1]["message"]["model"] = "claude-sonnet-5-6"
+        events.insert(0, {"type": "system", "subtype": "init", "claude_code_version": "2.1.357"})
+        r = rg.grade(rc.BY_NAME["clean-batch"], events, "the prompt")
+        self.assertEqual(r["models"], {"dispatcher": ["claude-sonnet-5-6"], "review": ["claude-sonnet-5-6"]})
+        self.assertEqual(r["claude_version"], "2.1.357")
+        cur = rg.summarize([r])
+        self.assertEqual((cur["models"], cur["claude_versions"]), (r["models"], ["2.1.357"]))
+        old = {"recall": None, "false_flag_rate": 0.0}  # a baseline from before the model was recorded
+        for base, note in ((cur, ""), (old, "no model"), (cur | {"models": {"review": ["x"]}}, "different model")):
+            with self.subTest(note=note):
+                lines, code = rg.compare(cur, base)
+                self.assertEqual(code, 0)
+                self.assertTrue(any(x.startswith("models: claude-sonnet-5-6 (baseline ") for x in lines), lines)
+                self.assertEqual([note in x for x in lines if x.startswith("NOTE")], [True] if note else [])
+
+
+@unittest.skipUnless(shutil.which("bash"), "bash missing")
+class HostEntry(unittest.TestCase):
+    def test_sonnet_reaches_the_review_container_only(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        stub = """#!/usr/bin/env bash\n{ printf '%s ' "$@"; echo; } >>"$STUB_DIR/calls"\n"""
+        (tmp / "docker").write_text(stub, encoding="utf-8", newline="\n")
+        (tmp / "docker").chmod(0o755)
+        env = {**os.environ, "STUB_DIR": tmp.as_posix(), "ANTHROPIC_API_KEY": "k"}
+        env["PATH"] = f"{tmp}{os.pathsep}{env['PATH']}"
+        script = (EVAL / "review-eval.sh").as_posix()
+        for args, want in ((["--sonnet", "claude-sonnet-5-5"], 1), ([], 0)):
+            with self.subTest(args=args):
+                (tmp / "calls").unlink(missing_ok=True)
+                cmd = [shutil.which("bash"), script, "--case", "limit-edge", "--runs", "1", *args]
+                r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+                if "-> " in r.stdout:
+                    out = r.stdout.split("-> ")[1].splitlines()[0]
+                    shutil.rmtree(EVAL / "out" / Path(out).name, ignore_errors=True)
+                calls = (tmp / "calls").read_text(encoding="utf-8").splitlines()
+                pinned = [c for c in calls if "ANTHROPIC_DEFAULT_SONNET_MODEL=claude-sonnet-5-5" in c]
+                self.assertEqual(len(pinned), want, r.stdout + r.stderr)
+                self.assertTrue(all("review-session.sh" in c for c in pinned))
 
 
 if __name__ == "__main__":

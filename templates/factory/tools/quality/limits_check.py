@@ -52,10 +52,13 @@ def strip(cell: str) -> str:
 
 
 def as_int(text: str) -> int | None:
-    text = text.strip().rstrip(",")
-    if not INT_RE.match(text):
-        return None
-    return int(re.match(r"\d[\d_]*", text).group(0).replace("_", ""))
+    """Value of an integer literal or a product of them (`24 * 1024 * 1024`); None for anything else."""
+    total = 1
+    for part in text.strip().rstrip(",").split("*"):
+        if not INT_RE.match(part.strip()):
+            return None
+        total *= int(re.match(r"\d[\d_]*", part.strip()).group(0).replace("_", ""))
+    return total
 
 
 def table(lines: list[str]) -> tuple[list[str], list[list[str]]]:

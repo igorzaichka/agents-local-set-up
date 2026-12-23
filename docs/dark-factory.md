@@ -19,14 +19,15 @@ implementation (2026-10); stack-specific parts are marked as slots to fill.
      +--> intake (strong model)  spec (behaviours B1..Bn, task AC), plan (slices + Design), tasks
      |
      |    per slice S1..Sk:
-     +--> dev    (mid model)     failing test per behaviour -> code -> green (touched suite),
-     |                           then hygiene: format, lint, naming, CRAP + duplication gates
-     +--> qa     (mid model)     limit / misuse / failure hardening, mutation, full suites on last slice
+     +--> dev    (mid model)     failing test per behaviour -> code -> green (touched tests),
+     |                           then hygiene: format, lint, naming, duplication gate
+     +--> qa     (mid model)     limit / misuse / failure hardening, mutation
      |                           (skipped for small; review gap-checks instead)
      +--> review (mid model)     fresh context: traceability, spec fit, reuse
               |
               +-- approved ----------> next slice; after last: changelog, Backlog Done + AC +
-              |                        follow-up tasks, report, STOP
+              |                        follow-up tasks, ONE full gate (`verify all`), report, STOP
+              |                        (gate red -> back In Progress, re-cycle as [logic])
               +-- changes-requested -> all [style]: dev (low effort) -> review
                                         any [logic]: dev -> qa -> review
                                         (max 3 cycles per slice)
@@ -48,19 +49,19 @@ Trivial changes (typo, rename, one-line config) skip the pipeline.
 | Engineering-discipline skill | `ub-mode` skill: make it work (one decision one place, subtract first, illegal states unrepresentable, parse at the boundary, no compiler silencing), make it right (root cause, attack the premise, behaviour tests, CRAP/dry/mutation gates), practice; preloaded by every stage |
 | Behaviour-testing skill | Behaviour format, category matrix, TDD loop, testable design, traceability |
 | Glossary | `docs/glossary.md`: domain terms; intake proposes (`plan.md` `Glossary:`), dev adds |
-| Verify runner (`verify` script) | Steps: format / build / test-per-suite / security / crap / dry / mutate / all / `test-touched` / `shutdown`. Prints one PASS/FAIL line per step + failing lines; full logs to a file. PASS cached per git tree hash (scoped per step), so re-checks by later stages are free. A green `all` also writes a tree stamp listing the steps proven on the whole tree (a cache hit on a narrowed scope is not proof); the merge gate gets the steps it does not prove and may skip the rest |
+| Verify runner (`verify` script) | Steps: format / build / test-per-suite / security / crap / dry / mutate / all / `test-touched` / `shutdown`. Prints one PASS/FAIL line per step + failing lines; full logs to a file. PASS cached per git tree hash (scoped per step), so re-checks by later stages are free; a FAIL of a test step on the same tree is replayed for up to an hour instead of re-run; a step already running in the checkout is waited for (`WAIT`/`BUSY`), never started twice. An optional test selector (`tools/factory/test_select.sh`, contract in the runner's header) narrows `test-touched` to the nearest tests once the suite takes minutes. A green `all` also writes a tree stamp listing the steps proven on the whole tree (a cache hit on a narrowed scope is not proof); the merge gate gets the steps it does not prove and may skip the rest |
 | Quality gates | `tools/quality/`: pinned Docker image with crapper, dryer, mutator + per-language coverage; adapters for languages without a tool; `gate.py` ratchets reports against committed baselines (section 6) (*slot: tool per language*) |
 | Container launcher (optional) | `tools/sandbox/`: `run.sh` runs the backlog-runner unattended in Docker (clone of main in a volume, allowlist proxy, no host mounts, no token in the shell); `fetch.sh` brings the result back as a bundle, `--apply` fast-forwards main after a gate-file check |
 | Guard hook | Deterministic classifier of tool calls (section 6) |
 | Native deny rules | Harness permission deny list for the worst cases (section 6); holds when the guard fails open |
-| dev stop gate | Stop hook on the dev agent: runs `verify test-touched` and checks the run's transcript for a red test step (test-first proof); blocks the stop once on FAIL or no red |
+| dev stop gate | `SubagentStop` hook (matcher `dev`) in the project settings: runs `verify test-touched` and checks the run's transcript for a red test step (test-first proof); blocks the stop once on FAIL or no red |
 | Metrics script | Per-stage turns, peak context, output tokens, cache hit %, wall time from harness transcripts; JSON snapshot for evals (section 6) |
 | Format hook | PostToolUse formatter on edited files; never blocks |
 | Secret rules + scanner | One regex rule set shared by pre-commit, guard and tests |
 | Artifact templates | Format and line caps for per-feature artifacts |
 | `LESSONS.md` | Cross-feature recurring mistakes, ~20 lines |
 | `AGENTS.md` | Short instruction index (see [`../AGENTS.md`](../AGENTS.md)) |
-| Merge command + script | User-triggered squash-merge of a finished branch; `merge-worktree.sh` commits pending worktree work, refuses wrong base / dirty main / edited gate files, removes worktree + branch |
+| Merge command + script | User-triggered squash-merge of a finished branch; `merge-worktree.sh` commits pending worktree work, runs commit hooks and gate in the worktree (main is touched last, and a failed main commit is undone), refuses wrong base / dirty main / edited gate files, removes worktree + branch |
 | Exporter (optional) | Generates other harnesses' formats from one source, plus an overlay for harness-only rules (section 8) |
 | Local-model eval agent (optional) | Runs one task through the exported pipeline on a local model; grades task match, instruction following, quality, gates, speed |
 
@@ -68,9 +69,9 @@ Trivial changes (typo, rename, one-line config) skip the pipeline.
 
 | Stage | Model tier | Writes | Must not |
 |---|---|---|---|
-| orchestrator | cheap / low effort | task list, final report, changelog, Backlog status/AC/follow-ups | write specs/code/tests; re-read artifacts; commit/merge/push |
+| orchestrator | cheap / low effort | final report, full gate, changelog, Backlog status/AC/follow-ups | write specs/code/tests; re-read artifacts; commit/merge/push |
 | intake | strong / medium | spec (incl. task AC), plan with `## Design`, tasks | touch source; overwrite spec on a fix cycle; explore past its call cap |
-| dev | mid / high (pinned) | tests first, code, docs, hygiene, continuation notes | skip red step; run unrelated suites in the loop; hand-roll what plan says to reuse; redesign what Design specifies (deviations logged); judge own spec fit |
+| dev | mid / medium (high on `large`, low for `[style]`-only cycles) | tests first, code, docs, hygiene, continuation notes | skip red step; run unrelated suites in the loop; hand-roll what plan says to reuse; redesign what Design specifies (deviations logged); judge own spec fit |
 | qa | mid / medium (medium/large only) | extra tests, findings | fix implementation (keeps failing test, reports it) |
 | review | mid / medium (strong on `large`) | verdict, traced AC, follow-ups | edit code; block on style preference or speculative hardening; write the task board |
 
@@ -78,17 +79,20 @@ Trivial changes (typo, rename, one-line config) skip the pipeline.
 - **Complexity** (`small | medium | large`, set by intake) scales depth per stage. Only `small` skips qa (review does the gap check). Unsure → larger.
 - **Slices:** a `large` spec, or a `medium` one with >~8 behaviours / >~5 files → ordered, independently green slices (`small` is always one slice: splitting it only added runs in evals); dev→qa→review per slice.
 - **Reuse-first:** intake records `Existing solutions checked:` (vendor-official first); dev uses it; review treats unjustified hand-rolling as `[logic]`.
-- **Quality gates (ub-mode):** dev runs `verify crap dry` in hygiene (CRAP <= 10 per fn, no new duplicate pair >= 0.8); qa runs `mutate` when logic changed and kills survivors with assertions; review re-runs `crap dry` on the last slice and treats `NEW`/`WORSE` as Blocking `[logic]`, plus ub-mode diff checks (compiler silencing, symptom guards, tests passing on default returns, repeated Blocking item without a `Premise:` line).
+- **One full gate per task:** stages verify touched tests, format, build and duplication; the orchestrator runs `verify all` once, after the last approval and after its own changelog and board edits, so the tree stamp still matches at merge. Red → the task goes back to In Progress and the failing lines become a `[logic]` cycle within the cycle cap. Before, each stage of the last slice repeated the full suites.
+- **Quality gates (ub-mode):** dev runs `verify dry` in hygiene (no new duplicate pair >= 0.8) and `crap` (CRAP <= 10 per fn) only for complexity or debt work, because it needs a coverage run; the full gate runs both; qa runs `mutate` when logic changed and kills survivors with assertions, once per set of files; review re-runs `dry` and treats `NEW`/`WORSE` as Blocking `[logic]`, plus ub-mode diff checks (compiler silencing, symptom guards, tests passing on default returns, repeated Blocking item without a `Premise:` line).
 - **Attack the premise:** a review cycle re-raising an earlier Blocking item -> orchestrator tells dev to write a `Premise:` line in findings and move the misplaced responsibility before patching again.
 - **Turn caps:** every stage has a max-turns limit sized from measured runs (e.g. dev ~2× its average); hitting it returns a partial, resumable result → `E003`.
 - **Cache TTL:** stages request a long prompt-cache TTL (e.g. 1 h) so the cache survives gaps between stages and rate-limit waits.
 - **Least privilege:** tool lists enforce "must not": review and intake get no edit tool on source.
+- **Wall budget:** the orchestrator stops dispatching 4 h after its start (`E004 wall budget`); the runner resumes once.
+- **Reports are short, never silent:** line caps apply to wording. A failed or skipped check, a deviation, an assumption or an untested area is always reported, also past the cap. Current models follow a cap literally and drop these first.
 - **Stop conditions:** same failure 3× → stop and report; stay in slice scope; at ~80 % of the turn budget, write the artifact and report what is left.
 - **Tags:** review marks each Blocking item `[style]` (mechanical) or `[logic]` (bug, missed requirement, coverage gap). Tag picks the re-cycle path.
 
 ## 4. Run invariants
 
-- **Step 0: one worktree, before anything.** Inside a worktree on a non-main branch → reuse. Else create one from **local** main (harness `worktree.baseRef: head`; verify `merge-base --is-ancestor main HEAD`, merge main if behind). If creation fails → stop. Running on main is never a fallback. The orchestrator never leaves or removes the worktree; the merge script does.
+- **Step 0: one worktree, before anything.** Inside a worktree on a non-main branch → reuse. Else create one from **local** main (harness `worktree.baseRef: head`; verify `merge-base --is-ancestor main HEAD`, merge main if behind). If creation fails or the worktree tool is switched off (`blockWritesOutsideWorkingDirectories` does that in a session on main) → stop and relaunch with `claude --worktree <slug> --agent orchestrator`. Running on main is never a fallback. The orchestrator never leaves or removes the worktree; the merge script does.
 - **Task board is bookkeeping, not a gate.** Only the orchestrator sets In Progress / Done (Done only after the last slice is approved), checks traced AC and files follow-ups; a board failure is reported and the run continues.
 - **Stages join by path only.** Every stage prompt starts with "Work in the existing worktree at `<path>`; do not create one." No path → `[E004]`.
 - **No silent model upgrade.** A stage failing the same way twice stops the run and surfaces to the user.
@@ -130,11 +134,12 @@ Each category covered or marked `none -- <why>`:
   - Post (shell, read, fetch, search) → warn: G7 secrets in output, G8 prompt-injection phrases in fetched/read content.
   - Pre hook sets `onFailure: block` (harness ≥2.1.295): a guard that can't start or times out blocks the call; `guard.sh` also blocks on a `guard.py` crash (exit not 0/2) in pre; post still fails open.
   - Hook commands use `${CLAUDE_PROJECT_DIR}` absolute paths (a shell `cd` into a subdir otherwise breaks every tool call).
+  - A heredoc body counts as text only when every command of the call is on a short list that stores or shows text (`cat`, `tee`, `git commit`, ...); with anything else in the call it is scanned as commands.
   - G9 ignores heredoc bodies before the redirect scan (`>` in markdown quotes, comparisons, generics is text); unquoted bodies with `$(`/backticks are still scanned, and lines after the terminator are still checked.
   - Audit each verdict (no payloads) to a JSONL log. New category = taxonomy entry + bad/good test case.
   - A generic copy runs at user scope for every project (`claude/guard/`, OpenCode `plugins/guard.js`); a project shipping its own guard is skipped there.
 - **Native deny rules:** harness `permissions.deny` for force-push, push to main, hard reset, `rm -rf` of root/home/repo, edits into `.git/`, reads of secret files. Add prefixed variants when a command-rewriting hook (e.g. RTK) is active.
-- **dev stop gate:** Stop/SubagentStop hook on dev runs `verify test-touched`; FAIL → exit 2 with failing lines. Then test-first proof: the run's own transcript (`agent_transcript_path`) must contain a `FAIL test...` verify line, or the last message `Red: n/a -- <reason>`; none → exit 2 asking dev to show the tests fail without the code. Blocks once (`stop_hook_active`), allows on main, fails open; dev reports `Red:`, orchestrator forwards it, review blocks when missing.
+- **dev stop gate:** `SubagentStop` hook with matcher `dev` in `.claude/settings.json` (a hook in agent frontmatter does not run in an untrusted headless session) runs `verify test-touched`; FAIL → `{"decision":"block"}` on stdout with the failing lines. Not exit 2: Claude Code takes stderr such as `No such file` for a missing hook script and lets the agent stop. Then test-first proof: the run's own transcript (`agent_transcript_path`) must contain a `FAIL test...` verify line, or the last message `Red: n/a -- <reason>`; none → block, asking dev to show the tests fail without the code. Blocks once (`stop_hook_active`), allows on main, fails open; it does not cover `claude --agent dev` started directly; dev reports `Red:`, orchestrator forwards it, review blocks when missing.
 - **Metrics:** script over harness transcripts → per-stage runs, turns avg/max, peak context, output tokens, cache hit %, long-TTL share, wall time. `--json` snapshot before/after every harness change.
 - **Secret scanning:** one rule file used by pre-commit (all text files incl. Markdown), verify `security` step, and guard.
 - **Quality gates:** `verify crap|dry` (in `all`, not in the default set) and `mutate` (opt-in). Scope = areas changed vs main; `QUALITY_ALL=1` = whole tree. Gates run inside the pinned image in `tools/quality/`. `gate.py` compares reports with committed baselines: a new offender, or a baselined one getting worse = FAIL. `paid down:` = debt fixed; shrink the baseline with `QUALITY_UPDATE=1 verify crap dry` in the same change, never to admit new debt. Reports in `.verify-logs/quality/`.
@@ -208,7 +213,8 @@ Use when re-validating against current best practices. Mark applied / partial / 
 | Native deny rules besides hooks | `permissions.deny` |
 | Least-privilege subagent tools | tool lists per stage |
 | Prompt-cache TTL for subagents | per-stage cache TTL + `subagentPromptCacheTtl: "1h"` |
-| Unattended-run controls | `permissions.denyInsteadOfPrompting` (user/managed scope only: set in `~/.claude/settings.json`, ignored in project settings), `blockWritesOutsideWorkingDirectories`, `maxTurns`, headless `claude -p --agent backlog-runner --max-budget-usd <n>` (limit hit exits with error) |
+| Unattended-run controls | `permissions.denyInsteadOfPrompting` (user/managed scope only: set in `~/.claude/settings.json`, ignored in project settings), `blockWritesOutsideWorkingDirectories`, `maxTurns`, headless `claude -p --agent backlog-runner --max-budget-usd <n>` (limit hit exits with error); `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, or `claude -p` cuts off background orchestrators after 10 idle minutes |
+| Model aliases resolve to the intended generation | `sonnet` / `opus` mean 5.6 from Claude Code v2.1.354; pin that or newer in every image; the eval records version and models per run |
 | Resume after usage limit, not re-run | harness auto-continue + resumable `E003` |
 | Measure harness usage | metrics script |
 | Evals from 20-50 real failures, one change at a time | eval case set + metrics compare |
@@ -236,7 +242,7 @@ Run after any factory change.
 | I12 | Generated harness exports are current (`--check`) |
 | I13 | Format hook configured once and silent on non-matching files |
 | I14 | Every stage has a turn cap and cache TTL; orchestrator maps a cap hit to `E003` |
-| I15 | dev stop gate wired; silent when `stop_hook_active` or on main |
+| I15 | dev stop gate wired in project settings (`SubagentStop`, matcher `dev`), blocks by JSON; silent when `stop_hook_active` or on main |
 | I16 | Native deny rules present (incl. `rtk` prefixed, `PowerShell(...)` and refspec `*:main*` / `*+main*` variants) |
 | I17 | review/intake have no source-edit tool |
 | I18 | Task board written only by the orchestrator; Done only after an approved last slice |
@@ -250,12 +256,14 @@ Run after any factory change.
 | I26 | A change never judges itself: `merge-worktree.sh` refuses a branch whose gate files (`gate_paths`) differ from main unless a person approves; baselines may only shrink |
 | I27 | No guard installed → the factory pre hook blocks; no instruction uses the shared git stash by position |
 | I28 | The container launcher mounts no host path and never the Docker socket, leaves no remote in the clone, passes the token by name to the model run only, and reaches the network only through the allowlist proxy; `fetch.sh --apply` judges gate files by main's `merge-worktree.sh`, never the fetched one, and runs no fetched code |
+| I29 | Stages never run the full gate; the orchestrator runs it once, as its last step before the report; `runner_merge.sh` runs `verify all` again before every merge (cached when nothing changed), because an approved review does not prove the gate |
+| I30 | review reads uncommitted and untracked work (`git diff --merge-base main` + `git status`), because stages never commit |
 
 ## 12. Evals and control register
 
 - **Evals:** collect 20-50 past runs that failed or needed a human fix (task, base commit, expected outcome). After each harness change, re-run a sample and compare metrics snapshots; revert changes that don't improve the target metric.
 - **Reviewer eval:** finished changes with one planted defect each, plus clean controls, through the review stage alone: recall and false-flag rate. First-pass approval says nothing without it. See [`../factory-eval/README.md`](../factory-eval/README.md#reviewer-eval).
-- **Control register:** one table row per control: control, observed failure it fixes, removal condition. Re-check on every model upgrade. Examples: CRAP/dry ratchet (removal: baselines empty and no `NEW` fail over ~20 runs → plain thresholds); hook paths via `${CLAUDE_PROJECT_DIR}` (never remove).
+- **Control register:** one table row per control: control, observed failure it fixes, removal condition. Re-check on every model upgrade, with the template unchanged as the control arm (`eval.sh --template-ref <rev>`), so a model effect is not booked as a template effect. Examples: CRAP/dry ratchet (removal: baselines empty and no `NEW` fail over ~20 runs → plain thresholds); hook paths via `${CLAUDE_PROJECT_DIR}` (never remove).
 
 ## 13. Build order (new project)
 
@@ -286,3 +294,4 @@ Claude remains the factory source of truth. Run [`tools/export-codex.py`](../tem
 - Safety fixes from a setup review: merge refuses edited gate files (exit 6), factory guard hook fails closed when no guard is installed, red-test proof uses a patch file per worktree instead of the shared stash, guard resolves implicit pushes and credential reads by any reader, RTK wrapper never auto-allows a credential path, invariants I26-I27. `[style]` re-cycles run dev on its default model at low effort instead of the cheapest model.
 - Guard matches `env` / `printenv` by command position (text like `'a|env|b'` passes), guard hook timeout 30 s, `[style]` re-cycles report `Red: n/a` and review keeps the slice's earlier red proof.
 - Optional container launcher `tools/sandbox/` (`run.sh`, `fetch.sh`; `tools/sandbox` is a gate path), tested by `factory-eval/sandbox-eval.sh` (default mode and one `--live` run), invariant I28. See [decisions.md](decisions.md#9-a-container-for-unattended-runs).
+- Opus / Sonnet 5.6 and lessons from long unattended runs: dev effort `medium` (high on `large`); short but complete sentences instead of clipped fragments; reports never drop failures; one full gate per task in the orchestrator; review diffs the working tree; dev stop gate moved to `SubagentStop` in settings with a JSON block; verify runner with step lock, FAIL memo, suite timeout and optional test selector; commit hooks run in the worktree before main is touched; wall budget; mandatory `Slices:` line; `support` mode `unblock`; Claude Code 2.1.357 in both images, invariants I29-I30. Port `tools/verify.sh` changes by hand in existing projects: its slots are filled there. From the first eval on 5.6: a limit counts as tested when both sides of its boundary are (a missing third value no longer opens a fix cycle), stages send independent calls in one message, a step without a tool reports `SKIP` instead of `PASS`, `TEST_FILES` works without a selector, and the eval checks that the dev stop gate ran.

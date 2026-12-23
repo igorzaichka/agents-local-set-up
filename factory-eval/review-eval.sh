@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Reviewer eval (host entry, Git Bash or Linux): the template's `review` stage on finished changes with one planted
 # defect, and on clean controls. Cases and answer keys: review_cases.py, grading: review_grade.py.
-#   bash factory-eval/review-eval.sh [--case NAME]... [--runs N] [--jobs N] [--prepare-only]
+#   bash factory-eval/review-eval.sh [--case NAME]... [--runs N] [--jobs N] [--sonnet MODEL_ID] [--prepare-only]
 # --case NAME     one case (repeatable; default: all)
 # --runs N        independent runs per case (default 2)
 # --jobs N        cases in parallel (default 3)
+# --sonnet ID     what the `sonnet` alias means in the review container (e.g. claude-sonnet-5-5)
 # --prepare-only  build every case and check that its gates are green; no model call, no token needed
 # Needs Docker and CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY in the env.
 # Two containers per run: the first prepares the repo from this checkout into a volume, the second runs the review on
@@ -17,12 +18,14 @@ runs=2
 jobs=3
 prepare_only=0
 cases=()
-usage="usage: bash factory-eval/review-eval.sh [--case NAME]... [--runs N] [--jobs N] [--prepare-only]"
+sonnet=""
+usage="usage: bash factory-eval/review-eval.sh [--case NAME]... [--runs N] [--jobs N] [--sonnet MODEL_ID] [--prepare-only]"
 while [ $# -gt 0 ]; do
     case "$1" in
         --case) cases+=("${2:?$usage}"); shift 2 ;;
         --runs) runs="${2:?$usage}"; shift 2 ;;
         --jobs) jobs="${2:?$usage}"; shift 2 ;;
+        --sonnet) sonnet="${2:?$usage}"; shift 2 ;;
         --prepare-only) prepare_only=1; runs=1; shift ;;
         *) echo "$usage" >&2; exit 2 ;;
     esac
@@ -59,6 +62,7 @@ run_case() { # <case> <k>
         bash /src/factory-eval/review-prepare.sh "$name" "$task" "$slug" >"$out/prepare.log" 2>&1; then
         if [ "$prepare_only" = 0 ]; then
             drun -e CLAUDE_CODE_OAUTH_TOKEN -e ANTHROPIC_API_KEY \
+                ${sonnet:+-e "ANTHROPIC_DEFAULT_SONNET_MODEL=$sonnet"} \
                 -v "$vol:/work" -v "$(winpath "$out"):/out" factory-eval bash /work/review-session.sh "$slug" || rc=$?
         fi
         [ "$rc" -eq 0 ] && echo "done $name run $k" || echo "FAILED $name run $k: session exit $rc"

@@ -5,8 +5,10 @@
 # this script's location, so a worktree's own copy of the script merges into the right repo).
 # Refuses if the target is not on main, main has uncommitted changes, or the worktree is not
 # based on local main. Then commits any pending work in the worktree (stage agents often
-# cannot run git), runs the optional local merge gate IN THE WORKTREE and refuses on red or when
-# the gate rewrites files (commit and rerun instead), and only then squash-merges. Removes the
+# cannot run git) and runs the commit hooks there on the whole squash; hooks that fix files get one
+# retry. Then runs the optional local merge gate IN THE WORKTREE and refuses on red or when
+# the gate rewrites files (commit and rerun instead), and only then squash-merges. A main commit that
+# fails is undone, so main stays clean. Removes the
 # worktree (retries for Windows file locks) and its branch. Local-only: never pushes.
 # Optional hooks, used when present in the worktree:
 #   tools/merge-gate.sh         project merge gate (exit != 0 = red); log tail printed on failure. Env MERGE_GATE_MISSING =
@@ -17,8 +19,8 @@
 # Gate files (gate_paths below: verify runner, merge scripts, quality config, hooks, agents) must equal main's: the
 # gate runs from the worktree, so a change that edits them would judge itself. Refused before any worktree code
 # runs; a baseline may lose lines, nothing else. A person who has read the diff sets MERGE_ALLOW_GATE_CHANGES=1.
-# Exit codes: 2 precondition or commit message rejected, 3 main dirty, 4 gate red / gate dirtied the tree,
-# 6 gate files changed (needs a person).
+# Exit codes: 2 precondition or commit message rejected, 3 main dirty (or an ignored file there is in the way),
+# 4 commit hook or gate red / gate dirtied the tree / squash or commit on main failed (undone), 6 gate files changed (needs a person).
 set -euo pipefail
 # Add the stack's own test/lint config here (e.g. pytest.ini, .eslintrc.json).
 gate_paths=(.claude .pre-commit-config.yaml tools/verify.sh tools/merge-gate.sh tools/merge-worktree.sh
@@ -36,9 +38,14 @@ fi
 cd "$repo"
 br=$(git -C "$wt" branch --show-current)
 [ "$br" != "main" ] || { echo "refusing: worktree is on main"; exit 2; }
-[ "$(git -C "$repo" branch --show-current)" = "main" ] || { echo "refusing: $repo is not on main"; exit 2; }
-[ -z "$(git -C "$repo" status --porcelain)" ] || { echo "main dirty"; git -C "$repo" status --short; exit 3; }
-git -C "$wt" merge-base --is-ancestor main HEAD || { echo "base not on local main: git -C $wt merge main"; exit 2; }
+# Checked at the start and again right before the squash: hooks and gate take minutes, and a person may edit or
+# commit on main meanwhile. The undo of a failed main commit relies on main being clean here.
+main_ready() {
+  [ "$(git -C "$repo" branch --show-current)" = "main" ] || { echo "refusing: $repo is not on main"; exit 2; }
+  [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "main dirty"; git -C "$repo" status --short; exit 3; }
+  git -C "$wt" merge-base --is-ancestor main HEAD || { echo "base not on local main: git -C $wt merge main"; exit 2; }
+}
+main_ready
 # Committed, uncommitted and untracked changes to gate files, vs main.
 gate_changes() {
   local f added
@@ -53,13 +60,17 @@ gate_changes() {
     echo "$f"
   done
 }
-changed="$(gate_changes)"
-if [ -n "$changed" ] && [ "${MERGE_ALLOW_GATE_CHANGES:-}" != 1 ]; then
-  echo "[E004] gate files differ from main -- refusing, main untouched, worktree+branch kept: $wt"
-  printf '%s\n' "$changed" | head -n 30
-  echo "needs a person: read \`git -C $wt diff main -- <file>\`, then rerun with MERGE_ALLOW_GATE_CHANGES=1"
-  exit 6
-fi
+refuse_gate_changes() {
+  local changed
+  changed="$(gate_changes)"
+  if [ -n "$changed" ] && [ "${MERGE_ALLOW_GATE_CHANGES:-}" != 1 ]; then
+    echo "[E004] gate files differ from main -- refusing, main untouched, worktree+branch kept: $wt"
+    printf '%s\n' "$changed" | head -n 30
+    echo "needs a person: read \`git -C $wt diff main -- <file>\`, then rerun with MERGE_ALLOW_GATE_CHANGES=1"
+    exit 6
+  fi
+}
+refuse_gate_changes
 # Commit-message rule runs before any mutation.
 if [ -f "$wt/tools/git/check_commit_msg.py" ]; then
   "${PYTHON:-python}" "$wt/tools/git/check_commit_msg.py" --branch main "$msg" || { echo "refusing: commit message rejected"; exit 2; }
@@ -78,7 +89,34 @@ fi
 # commit would die "nothing to commit".
 git -C "$wt" add -A
 if ! git -C "$wt" diff --cached --quiet; then
-  git -C "$wt" commit -q -F "$msg"
+  git -C "$wt" commit -q --no-verify -F "$msg" # the hooks run just below, on the whole squash
+fi
+if git -C "$wt" diff --quiet main HEAD; then
+  echo "refusing: nothing to merge, $br equals main: $wt"
+  exit 2
+fi
+# Commit hooks see here exactly what the commit on main will hold, also when the branch was committed with
+# --no-verify (runner_merge.sh), so a red or file-rewriting hook shows up before the gate and never first on main.
+# Fixers (end-of-file, line endings) rewrite files and fail the first commit: stage their fixes, retry once.
+# The branch history is put back afterwards; a fix becomes one commit on top.
+tip=$(git -C "$wt" rev-parse HEAD)
+hooked=$(mktemp)
+git -C "$wt" reset -q --soft main
+if git -C "$wt" commit -q -F "$msg" >"$hooked" 2>&1 ||
+  { git -C "$wt" add -A && git -C "$wt" commit -q -F "$msg" >"$hooked" 2>&1; }; then
+  git -C "$wt" reset -q --soft "$tip"
+else
+  git -C "$wt" reset -q --soft "$tip"
+  git -C "$wt" reset -q
+  echo "[E004] commit hook red -- refusing, main untouched, worktree+branch kept: $wt"
+  tail -n 30 "$hooked"
+  rm -f "$hooked"
+  exit 4
+fi
+rm -f "$hooked"
+if ! git -C "$wt" diff --cached --quiet; then
+  git -C "$wt" commit -q --no-verify -m "commit hook fixes"
+  refuse_gate_changes
 fi
 
 # Optional merge gate on the exact tree that will be merged. Full log stays in a temp dir.
@@ -103,8 +141,39 @@ if [ -f "$wt/tools/merge-gate.sh" ]; then
   fi
 fi
 
-git merge --squash "$br" >/dev/null
-git commit -q -F "$msg"
+main_ready
+# `status` does not list ignored files, but a merge overwrites them without asking.
+while IFS= read -r -d '' f; do
+  if [ -e "$f" ] && git check-ignore -q -- "$f"; then
+    echo "refusing: the branch adds $f, which exists on main as an ignored file: move it away first"
+    exit 3
+  fi
+done < <(git diff -z --name-only --no-renames --diff-filter=A main "$br")
+# Puts main back to HEAD after a failed squash or commit. Main was clean just before, so everything beyond the squash is
+# someone else's work (a hook's edits, or a person's while the hook ran), staged or not: it is saved as a patch first.
+# $1 = tree to compare with: the squash itself, or HEAD when the squash stopped half-way. Saving fails -> no reset.
+undo_main() {
+  local extra f left
+  extra="$common/merge-undo-$(date +%Y%m%d-%H%M%S)-$$.patch"
+  if ! git diff --binary --no-ext-diff --no-color "$1" >"$extra"; then
+    echo "[E004] merge on main failed, and its state could not be saved: nothing reset, look at $repo yourself"
+    exit 4
+  fi
+  if [ -s "$extra" ]; then echo "state of main beyond $2 saved: $extra"; else rm -f "$extra"; fi
+  git reset -q --hard HEAD || echo "WARN: git reset failed (a locked file?)"
+  # A half-done squash leaves its new files untracked: remove those that are exactly the branch's.
+  while IFS= read -r -d '' f; do
+    [ -f "$f" ] && [ "$(git hash-object -- "$f")" = "$(git rev-parse "$br:$f")" ] && rm -f -- "$f"
+  done < <(git diff -z --name-only --no-renames --diff-filter=A HEAD "$br")
+  rm -f "$common/SQUASH_MSG"
+  left="$(git status --short)"
+  if [ -z "$left" ]; then echo "[E004] merge on main failed -- main restored, worktree+branch kept: $wt"
+  else printf '[E004] merge on main failed -- worktree+branch kept: %s\nmain is not clean yet (files from a hook, or locked), look at them:\n%s\n' "$wt" "$left"; fi
+  exit 4
+}
+git merge --squash "$br" >/dev/null || undo_main HEAD "the last commit"
+squash="$(git write-tree)" || undo_main HEAD "the last commit"
+git commit -q -F "$msg" || undo_main "$squash" "the squash"
 
 # Windows holds file locks briefly (editor, indexer, AV): retry `worktree remove`, then prune. The merge
 # is already done; a leftover dir is reported, never fatal. MERGE_REMOVE_TRIES / MERGE_REMOVE_SLEEP are test seams.

@@ -1,7 +1,7 @@
 # Image for the factory eval (factory-eval/README.md). Versions pinned to the tested host setup.
 FROM node:24-bookworm-slim
 
-ARG CLAUDE_CODE_VERSION=2.1.326
+ARG CLAUDE_CODE_VERSION=2.1.357
 ARG BACKLOG_VERSION=1.54.0
 ARG RUFF_VERSION=0.17.6
 ARG AGG_VERSION=1.5.0

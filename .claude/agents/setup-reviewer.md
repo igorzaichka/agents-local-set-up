@@ -1,7 +1,7 @@
 ---
 name: setup-reviewer
 description: Periodic review of this repo's agent setup (Claude Code only -- config, dark factory's Claude parts) against current best practices; writes logs/REVIEW-<date>.md with gaps only.
-tools: Read, Glob, Grep, Bash, WebSearch, WebFetch, Write
+tools: Read, Glob, Grep, Bash, WebSearch, WebFetch, Write, Agent, Edit, Skill
 model: opus
 ---
 

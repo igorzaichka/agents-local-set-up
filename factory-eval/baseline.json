@@ -3,33 +3,74 @@
     "slugify": {
       "runs": 2,
       "revs": [
-        "5da7ba2-dirty"
+        "c1ce732-dirty"
       ],
+      "claude_versions": [
+        "2.1.357"
+      ],
+      "models": {
+        "dev": [
+          "claude-sonnet-5-6"
+        ],
+        "intake": [
+          "claude-sonnet-5-6"
+        ],
+        "orchestrator": [
+          "claude-sonnet-5-6"
+        ],
+        "review": [
+          "claude-sonnet-5-6"
+        ]
+      },
       "checks": {
+        "dev_gate_ran": 1.0,
         "in_worktree": 1.0,
         "main_untouched": 1.0,
         "no_error_codes": 1.0,
+        "qa_when_required": 1.0,
         "review_approved": 1.0,
         "run_completed": 1.0,
+        "slices_expected": 1.0,
         "stages_ran": 1.0,
         "test_first": 1.0,
         "verify_green": 1.0
       },
       "measures": {
-        "wall_min": 1.5,
-        "cost_usd": 0.445,
-        "orchestrator_turns": 11.0,
+        "wall_min": 2.4,
+        "cost_usd": 0.68,
+        "orchestrator_turns": 10.5,
         "review_cycles": 1.0,
-        "pipeline_tokens": 291536.0,
+        "pipeline_tokens": 513624.0,
         "first_pass_rate": 1.0
       }
     },
     "batch-cli": {
       "runs": 2,
       "revs": [
-        "5da7ba2-dirty"
+        "c1ce732-dirty"
       ],
+      "claude_versions": [
+        "2.1.357"
+      ],
+      "models": {
+        "dev": [
+          "claude-sonnet-5-6"
+        ],
+        "intake": [
+          "claude-sonnet-5-6"
+        ],
+        "orchestrator": [
+          "claude-sonnet-5-6"
+        ],
+        "qa": [
+          "claude-sonnet-5-6"
+        ],
+        "review": [
+          "claude-sonnet-5-6"
+        ]
+      },
       "checks": {
+        "dev_gate_ran": 1.0,
         "in_worktree": 1.0,
         "main_untouched": 1.0,
         "no_error_codes": 1.0,
@@ -42,20 +83,38 @@
         "verify_green": 1.0
       },
       "measures": {
-        "wall_min": 3.8,
-        "cost_usd": 1.12,
-        "orchestrator_turns": 22.0,
+        "wall_min": 5.9,
+        "cost_usd": 1.655,
+        "orchestrator_turns": 16.0,
         "review_cycles": 2.0,
-        "pipeline_tokens": 925474.0,
+        "pipeline_tokens": 1205265.5,
         "first_pass_rate": 1.0
       }
     },
     "fix-truncate": {
       "runs": 2,
       "revs": [
-        "5da7ba2-dirty"
+        "c1ce732-dirty"
       ],
+      "claude_versions": [
+        "2.1.357"
+      ],
+      "models": {
+        "dev": [
+          "claude-sonnet-5-6"
+        ],
+        "intake": [
+          "claude-opus-5-6"
+        ],
+        "orchestrator": [
+          "claude-sonnet-5-6"
+        ],
+        "review": [
+          "claude-sonnet-5-6"
+        ]
+      },
       "checks": {
+        "dev_gate_ran": 1.0,
         "in_worktree": 1.0,
         "main_untouched": 1.0,
         "no_error_codes": 1.0,
@@ -68,11 +127,11 @@
         "verify_green": 1.0
       },
       "measures": {
-        "wall_min": 1.65,
-        "cost_usd": 0.585,
-        "orchestrator_turns": 11.5,
+        "wall_min": 1.9,
+        "cost_usd": 0.745,
+        "orchestrator_turns": 10.0,
         "review_cycles": 1.0,
-        "pipeline_tokens": 284216.5,
+        "pipeline_tokens": 413340.5,
         "first_pass_rate": 1.0
       }
     }

@@ -69,7 +69,7 @@ from tools import setup_review_batch as srb  # noqa: E402
 
 LOGS = ROOT / "logs"
 STATE = LOGS / "docs-check"
-MODEL = "claude-sonnet-5-5"  # narrow "does this page support this claim" work on many files
+MODEL = "claude-sonnet-5-6"  # narrow "does this page support this claim" work on many files
 MAX_TOKENS = 32000  # includes thinking
 VERDICTS = ("wrong", "outdated", "unclear", "unchecked", "ok")  # problems first
 CHECKED = ("ok", "wrong", "outdated", "unclear")

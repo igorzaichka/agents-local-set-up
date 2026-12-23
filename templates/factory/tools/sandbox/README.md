@@ -43,6 +43,7 @@ The agent sits on an internal Docker network. Its only way out is a squid proxy 
 - No Docker inside (see the toolchain slot). Windows-only builds, GPU work and device or emulator builds do not fit.
 - A usage limit ends the run. Rerun to resume.
 - Uncommitted work and ignored files (`.env`) are not in the sandbox; `run.sh` warns when `main` is dirty. The user-scope guard is not visible inside, so `tools/guard/guard.py` must be committed on `main`.
+- `SANDBOX_TIMEOUT` ends one model run (format as in `timeout`: `90m`, `6h`; default `24h`, `0` = none; exit 124). Rerun to resume. A run whose background agents were cut off exits 1. Claude's stderr is kept as `run-<stamp>.stderr.log` and printed after the run.
 - `SANDBOX_MEMORY` and `SANDBOX_CPUS` cap the container if set; the pids limit is fixed.
 
 What it proves: `factory-eval/sandbox-eval.sh` in the repo that holds this template (see its `factory-eval/README.md`) tests the isolation from inside a container (no root, no capabilities, no remote, no `.env`, no Docker socket, no token in the shell, denied hosts denied, direct egress blocked), a simulated merge, fetch and apply, resume and remove. Its `--live` mode, one real unattended task, passed once on a small Python project (Windows 11 host, Docker Desktop). Longer runs, parallel tasks and Linux or macOS hosts have not been tested.

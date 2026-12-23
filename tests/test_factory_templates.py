@@ -61,7 +61,13 @@ class FactoryTemplates(unittest.TestCase):
         self.assertIn("CRAP", skill)
 
     def test_dev_stop_gate(self):
-        self.assertIn("dev-stop-verify.sh", frontmatter("dev"))
+        # Registered in settings.json: hooks in agent frontmatter do not run in an untrusted `claude -p`.
+        self.assertNotIn("hooks:", frontmatter("dev"))
+        settings = json.loads((T / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        (gate,) = settings["hooks"]["SubagentStop"]
+        self.assertEqual(gate["matcher"], "dev")
+        self.assertIn("dev-stop-verify.sh", gate["hooks"][0]["command"])
+        self.assertEqual(gate["hooks"][0]["timeout"], 600)
         hook = (T / ".claude" / "hooks" / "dev-stop-verify.sh").read_text(encoding="utf-8")
         self.assertIn("tools/factory/red_evidence.py", hook)  # test-first gate (tests/test_red_evidence.py)
         self.assertIn("`Red:", (T / ".claude" / "agents" / "dev.md").read_text(encoding="utf-8"))
@@ -88,6 +94,38 @@ class FactoryTemplates(unittest.TestCase):
             guards = [h for ev in hooks.values() for m in ev for h in m["hooks"] if "guard.sh" in h["command"]]
             with self.subTest(file=str(f)):
                 self.assertEqual([h["timeout"] for h in guards], [30, 30])
+
+    def test_full_gate_runs_once_in_the_orchestrator(self):
+        agents = {s: (T / ".claude" / "agents" / f"{s}.md").read_text(encoding="utf-8") for s in STAGES}
+        self.assertIn("run `tools/verify.sh all` in the worktree after all of them", agents["orchestrator"])
+        for s in ("dev", "qa", "review"):
+            with self.subTest(stage=s):
+                self.assertNotRegex(agents[s], r"`tools/verify\.sh[^`]* all\b")
+                self.assertNotIn("Last slice", agents[s])
+        # The gate must be the last edit-free step: later edits void the stamp the merge reads.
+        self.assertGreater(agents["orchestrator"].index("- Final gate, last"), agents["orchestrator"].index("-s Done"))
+
+    def test_review_sees_uncommitted_work(self):
+        # Stages never commit: `git diff main...HEAD` shows an empty change.
+        review = (T / ".claude" / "agents" / "review.md").read_text(encoding="utf-8")
+        self.assertNotIn("main...HEAD", review)
+        self.assertIn("git diff --merge-base main", review)
+        self.assertIn("git status --short", review)
+
+    def test_effort_starts_at_medium(self):
+        # Opus/Sonnet 5.6: medium is the default to start from; only large tasks raise dev.
+        for s in ("intake", "dev", "qa", "review"):
+            self.assertRegex(frontmatter(s), r"(?m)^effort: medium$")
+        orchestrator = (T / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8")
+        self.assertIn("Complexity `large` -> pass `effort: high`", orchestrator)
+
+    def test_reports_never_drop_failures(self):
+        stage = (T / ".claude" / "skills" / "pipeline-stage" / "SKILL.md").read_text(encoding="utf-8")
+        style = (T / ".claude" / "output-styles" / "conversation-terse.md").read_text(encoding="utf-8")
+        self.assertRegex(stage, r"never drop a FAIL/DEFER/ERROR line")
+        self.assertIn("Never cut, even over the limit", style)
+        for text in (stage, style):  # 5.6 follows "drop articles" literally and gets hard to read
+            self.assertNotRegex(text, r"(?i)no articles|fragments, no|drop always")
 
     def test_least_privilege(self):
         tools = lambda s: re.search(r"(?m)^tools: (.*)$", frontmatter(s)).group(1)  # noqa: E731
@@ -299,7 +337,7 @@ class FactoryTemplates(unittest.TestCase):
         settings = json.loads((T / ".claude" / "settings.json").read_text(encoding="utf-8"))
         cmd = settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
         for part in ("conversation-terse", "document", "security", "destructive"):
-            self.assertIn(part, cmd)
+            self.assertIn(part, cmd.lower())
         self.assertNotRegex(cmd, r"(?i)hard rule")
 
     def test_prompts_use_calm_register(self):

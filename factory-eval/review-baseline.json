@@ -1,10 +1,21 @@
 {
-  "rev": "ec8fe1c",
+  "rev": "c1ce732-dirty",
   "runs": 22,
   "invalid": 0,
   "recall": 1.0,
   "false_flag_rate": 0.0,
-  "cost_usd": 2.87,
+  "cost_usd": 4.06,
+  "claude_versions": [
+    "2.1.357"
+  ],
+  "models": {
+    "dispatcher": [
+      "claude-sonnet-5-6"
+    ],
+    "review": [
+      "claude-sonnet-5-6"
+    ]
+  },
   "cases": {
     "clean-truncate": [
       "ok",

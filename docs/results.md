@@ -47,7 +47,21 @@ Dev dominates tokens and time: it is the only stage that writes code and runs th
 
 ## End-to-end eval
 
-[`factory-eval/`](../factory-eval/README.md) runs the template on fixed tasks in Docker and grades every run: `slugify` (feature), `fix-truncate` (bug fix in existing code), `batch-cli` (two-slice feature). All three have a committed baseline (2 runs each, 2026-11-26) and pass every one of the 10 checks (worktree, main untouched, stages, test-first, approved review, green verify, slicing, qa when required, no error codes, success; the `slugify` baseline predates the slicing and qa checks, so it records 8). Medians per run, API-equivalent: `slugify` 1.5 min, $0.45, ~290 k pipeline tokens, 1 review cycle; `fix-truncate` 1.7 min, $0.59, ~285 k tokens, 1 cycle; `batch-cli` 3.8 min, $1.12, ~925 k tokens, 2 slices with 1 cycle each; every slice approved on the first review. Recording: [factory-demo.gif](factory-demo.gif).
+[`factory-eval/`](../factory-eval/README.md) runs the template on fixed tasks in Docker and grades every run: `slugify` (feature), `fix-truncate` (bug fix in existing code), `batch-cli` (two-slice feature). The committed baseline is from 2026-12-23: Claude Code 2.1.357, Sonnet 5.6, and Opus 5.6 for the `fix-truncate` intake (high priority). All 6 runs pass all 11 checks, and every slice was approved on the first review. Recording: [factory-demo.gif](factory-demo.gif) (older template).
+
+Medians of 2 runs per task, API-equivalent cost. "Old template" is `c1ce732` on the same models and Claude Code version:
+
+| Task | Previous baseline (2026-11-26, 5.5 era) | Old template on 5.6 | Current baseline |
+|---|---|---|---|
+| `slugify` | 1.5 min, $0.45, 290 k tokens | 1.7 min, $0.52, 380 k | 2.4 min, $0.68, 510 k |
+| `fix-truncate` | 1.7 min, $0.59, 285 k tokens | 1.5 min, $0.64, 385 k | 1.9 min, $0.75, 415 k |
+| `batch-cli` | 3.8 min, $1.12, 925 k tokens | 7.3 min, $1.79, 1.97 M | 5.9 min, $1.66, 1.21 M |
+
+- Against the old template on the same models, the two-slice task costs 8 % less and the small tasks 16-31 % more. Part of the extra cost is intended: a full gate after the last review, and a review that reads the changed and untracked files in the working tree.
+- The old template on 5.6 also costs more than the previous baseline. That baseline was measured on an older template, so the difference is not a pure model effect.
+- Two runs per task show direction, not size.
+
+Reviewer eval on Sonnet 5.6 (2 runs per case, $4.06): 14 / 14 planted defects caught, 0 / 8 clean changes flagged. A run earlier the same day flagged 1 of 8, because one of three limit tests was missing; `review` now accepts a limit that is tested on both sides of its boundary.
 
 ## Local model benchmark
 

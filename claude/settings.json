@@ -77,6 +77,7 @@
   },
   "model": "sonnet",
   "disableClaudeAiConnectors": true,
+  "disableAllHooks": false,
   "hooks": {
     "Notification": [
       {
@@ -141,10 +142,12 @@
     }
   },
   "outputStyle": "conversation-terse",
-  "effortLevel": "high",
   "modelSettings": {
-    "claude-sonnet-5-5": {
-      "effortLevel": "high"
+    "claude-sonnet-5-6": {
+      "effortLevel": "medium"
+    },
+    "claude-opus-5-6": {
+      "effortLevel": "medium"
     }
   },
   "promptSuggestionEnabled": false,
@@ -152,7 +155,6 @@
   "tui": "fullscreen",
   "editorMode": "normal",
   "preferredNotifChannel": "terminal_bell",
-  "autoInstallIdeExtension": false,
   "autoContinueAtUsageLimit": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,

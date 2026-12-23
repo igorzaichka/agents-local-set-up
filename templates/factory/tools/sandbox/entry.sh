@@ -71,10 +71,24 @@ case "${1:-}" in
     prep
     cd "$repo"
     log="$repo/.verify-logs/sandbox/run-$(date +%Y%m%d-%H%M%S).jsonl"
+    err="${log%.jsonl}.stderr.log"
+    limit="${SANDBOX_TIMEOUT:-24h}"
     set +e
-    claude -p --agent backlog-runner --permission-mode bypassPermissions --output-format stream-json --verbose \
-      "${2:-Run the lowest open milestone}" </dev/null | tee "$log" | progress
+    # Ceiling 0: by default claude -p waits 10 idle minutes for its background agents, then stops them, drops their
+    # partial results and exits 0. The time limit is what ends a hung run.
+    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout --kill-after=60s "$limit" \
+      claude -p --agent backlog-runner --permission-mode bypassPermissions --output-format stream-json --verbose \
+      "${2:-Run the lowest open milestone}" </dev/null 2>"$err" | tee "$log" | progress
     rc="${PIPESTATUS[0]}"
+    cat "$err" >&2
+    case "$rc" in
+      124) echo "stopped at the time limit $limit (SANDBOX_TIMEOUT)" >&2 ;;
+      137) echo "killed: out of memory, or it ignored the time limit $limit (SANDBOX_TIMEOUT)" >&2 ;;
+    esac
+    if grep -q '^Background tasks still running' "$err"; then
+      echo "background agents were stopped before they finished: the result is incomplete" >&2
+      [ "$rc" != 0 ] || rc=1
+    fi
     echo "full log (in the volume): $log"
     exit "$rc"
     ;;
