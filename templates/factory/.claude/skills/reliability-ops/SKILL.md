@@ -73,8 +73,8 @@ Blameless; required for SEV1/2 or budget burn > 20% in one event.
     Detection (how, how fast; did the alert work?) · Contributing factors (several, systemic) ·
     What went well / poorly / lucky · Action items (owner, due, ticket; prevent / detect / mitigate)
 
-Action items tracked to done (backlog `followup` label via backlog-refinement). Repeat factor across postmortems → architecture/ADR topic.
+Action items tracked to done (if the project has a backlog: `followup` label via backlog-refinement). Repeat factor across postmortems → architecture/ADR topic.
 
 ## 7. Readiness checklist (new service / major change)
 
-SLOs defined + dashboards · burn-rate alerts with runbooks · structured logs + trace ids · health/readiness probes · rollback tested · capacity/limits known (`plan.md` `## Limits`) · backups + restore tested (RPO/RTO) · on-call owner named · dependency failure behaviour documented.
+SLOs defined + dashboards · burn-rate alerts with runbooks · structured logs + trace ids · health/readiness probes · rollback tested · capacity/limits known (`plan.md` `## Limits`, if used) · backups + restore tested (RPO/RTO) · on-call owner named · dependency failure behaviour documented.

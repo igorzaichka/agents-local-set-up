@@ -41,6 +41,13 @@ Example of a destructive-action confirmation:
 - Many-file research: `Grep -l` first, read only matching regions; or delegate to an Explore subagent and keep its summary.
 - Edit existing files with `Edit` (diff), not full `Write` rewrites.
 
+## Script first
+
+- If a task repeats the same operation (3+ files or items), or involves counting, parsing, converting, comparing or generating data, write a script (Python, bash) instead of doing it by hand or by reading everything into context.
+- Put throwaway scripts in the session's temp or scratch folder, never in the repo, unless the script is worth keeping.
+- Try the script on one item or as a dry run first, then run it on all, and check the result (`git diff --stat`, counts, tests).
+- Use `Edit` for one-off changes and for changes that need judgment in each place.
+
 ## Vault
 
 Optional, machine-local (vault path + rules; no file → no vault): @VAULT.md

@@ -52,13 +52,13 @@ Also check: injection (SQL/command/template/prompt for LLM features), SSRF on ou
 
 ## 4. Abuse cases
 
-`As an <attacker type>, I want to <malicious goal>, so that <gain>` → for each: entry point, precondition, steps, impact. Attackers: anonymous internet, authenticated user, other tenant, malicious insider, compromised dependency/CI, compromised third-party service. Abuse cases become `misuse` behaviours (`behavior-testing` §1).
+`As an <attacker type>, I want to <malicious goal>, so that <gain>` → for each: entry point, precondition, steps, impact. Attackers: anonymous internet, authenticated user, other tenant, malicious insider, compromised dependency/CI, compromised third-party service. Abuse cases become `misuse` behaviours (`behavior-testing` §1, if installed).
 
 ## 5. Rate + respond
 
 - Rating: likelihood (1-3: needs insider/chain · needs auth · anonymous+easy) × impact (1-3: minor · one user/data class · all users/secrets/RCE) → 1-9; ≥ 6 high, 3-4 medium, ≤ 2 low. Optional CVSS for confirmed vulns.
 - Response: mitigate (control + requirement), eliminate (remove feature/data), transfer (provider), accept (owner + reason + review date; only low/medium).
-- Mitigation → testable requirement: AC/behaviour (`misuse`/`failure`) or a `## Limits` row (size, rate, count). Never "be secure".
+- Mitigation → testable requirement: AC/behaviour (`misuse`/`failure`) or a `## Limits` row, or the project's own limits list (size, rate, count). Never "be secure".
 
 ## 6. Output (`docs/security/threat-model-<scope>.md`)
 

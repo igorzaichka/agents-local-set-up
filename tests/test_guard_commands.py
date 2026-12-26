@@ -1,4 +1,5 @@
 """Guard command parsing: credential reads by any reader (G3), pushes that reach main without naming it (G2),
+hook bypass (G1),
 and the RTK wrapper never force-allowing a credential path.
 
 Run: python -m unittest discover -s tests
@@ -61,7 +62,11 @@ class CredentialReads(unittest.TestCase):
                 self.assertIn("G3", cats)
 
     def test_guard_blocks_powershell_readers(self):
-        for cmd in ("Select-String KEY .env", r"Get-Content D:\home\.aws\credentials"):
+        for cmd in (
+            "Select-String KEY .env",
+            r"Get-Content D:\home\.aws\credentials",
+            "if (Test-Path .env) {Select-String KEY .env}",
+        ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(pre(cmd, tool="PowerShell"), (2, {"G3"}))
 
@@ -262,6 +267,173 @@ class HeredocBodies(unittest.TestCase):
         self.assertEqual(stage(self.doc("cat > src/a.md", body=report)), 2)
 
 
+class HookBypass(unittest.TestCase):
+    """G1: git hooks (the secret scan) are not skipped."""
+
+    def check(self, commands, expected, tool="Bash"):
+        for cmd in commands:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pre(cmd, tool=tool), expected)
+
+    def test_blocks_no_verify(self):
+        self.check(
+            [
+                "git commit --no-verify -m x",
+                "git commit -m x --no-verify",
+                "git commit --no-veri -m x",
+                "git commit --no-verif -m x",
+                "git commit -n -m x",
+                'git commit -nm "x"',
+                'git commit -anm "x"',
+                "git commit -an",
+                "git commit -m x -n",
+                "git push --no-verify origin feature",
+                "git merge --no-verify feature",
+                "git pull --no-verify",
+                "git rebase --no-verify origin/feature",
+                "git am --no-verify fix.patch",
+                "git am -3n fix.patch",
+                "rtk git commit -n -m x",
+                "cd a && git commit -n -m x",
+                "git -C . commit --no-verify -m x",
+                "/usr/bin/git commit -n",
+                'bash -c "git commit -n -m x"',
+                'echo "$(git commit -n -m x)"',
+                "git commit \\\n  --no-verify -m x",
+                "bash <<'EOF'\ngit commit -n -m x\nEOF",
+                "/bin/sh -e <<'EOF'\ngit commit -n -m x\nEOF",
+                "cat <<'A'\ntext\nA\nbash <<'EOF'\ngit commit -n -m x\nEOF",
+                "git commit -n -m \"$(cat <<'EOF'\nfix: x\nEOF\n)\"",
+            ],
+            (2, {"G1"}),
+        )
+
+    def test_blocks_hook_redirection(self):
+        self.check(
+            [
+                "git -c core.hooksPath=/dev/null commit -m x",
+                "git -c CORE.HOOKSPATH= commit -m x",
+                "git -C . -c core.hookspath=x push origin feature",
+                "git --config-env=core.hooksPath=VAR commit -m x",
+                "git --config-env core.hooksPath=VAR commit -m x",
+                "git config core.hooksPath .nohooks",
+                "git config --global core.HooksPath /tmp",
+                'git config --local core.hooksPath ""',
+                "git config set core.hooksPath x",
+                "git config -f .git/config core.hooksPath x",
+                "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp git commit -m x",
+                "export GIT_CONFIG_KEY_1=Core.HooksPath",
+                "env GIT_CONFIG_KEY_0=core.hooksPath git commit -m x",
+                "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/tmp'\" git commit -m x",
+            ],
+            (2, {"G1"}),
+        )
+
+    def test_blocks_skipping_the_secret_scan(self):
+        self.check(
+            [
+                "SKIP=secret-scan git commit -m x",
+                "SKIP=ruff,secret-scan git commit -m x",
+                "SKIP=detect-private-key git merge feature",
+                "export SKIP=gitleaks && git commit -m x",
+                "env SKIP=secret-scan git commit -m x",
+                "SKIP='ruff, secret-scan' git commit -m x",
+                "PRE_COMMIT_ALLOW_NO_CONFIG=1 git commit -m x",
+            ],
+            (2, {"G1"}),
+        )
+
+    def test_blocks_powershell(self):
+        self.check(
+            [
+                "git commit --no-verify -m x",
+                "& git commit -n -m x",
+                r'& "C:\Program Files\Git\cmd\git.exe" commit -n -m x',
+                "git commit -m x `\n  --no-verify",
+                "git -c core.hooksPath=NUL commit -m x",
+                "$env:SKIP='secret-scan'; git commit -m x",
+                '$env:SKIP = "secret-scan"; git commit -m x',
+                "$env:GIT_CONFIG_KEY_0 = 'core.hooksPath'; git commit -m x",
+                "$env:PRE_COMMIT_ALLOW_NO_CONFIG=1; git commit -m x",
+                "if ($?) {git commit --no-verify -m x}",
+                "${env:SKIP}='secret-scan'; git commit -m x",
+                "foreach ($d in $dirs) {git commit -n}",
+                "& {git commit -n -m x}",
+            ],
+            (2, {"G1"}),
+            tool="PowerShell",
+        )
+
+    def test_allows(self):
+        self.check(
+            [
+                "git commit -m x",
+                "git commit -am 'no verify'",
+                'git commit -m "docs: never use --no-verify"',
+                'git commit -m "--no-verify"',
+                "git commit -m -n",
+                "git commit -mn",
+                "git commit -uno -m x",
+                "git commit -F -n",
+                "git commit --message --no-verify",
+                "git commit --no-verbose -m x",
+                "git commit --no-edit --amend",
+                "git commit -m x -- -n",
+                "git commit -m x # --no-verify is banned",
+                "git commit -m 'use `git commit -n` never'",
+                'git commit -m "use \\`git commit -n\\` never"',
+                "git commit -m \"$(cat <<'EOF'\ndocs: `git commit --no-verify` is blocked\nEOF\n)\"",
+                'python t.py && git commit -m "$(cat <<\'EOF\'\nno "git commit -n" here\nEOF\n)"',
+                "cat > a.md <<'EOF'\ngit commit --no-verify\nEOF",
+                "cat > run.sh <<'EOF'\ngit commit --no-verify\nEOF",
+                "cat > a.md <<'EOF'\nrun `bash <<X` first\ngit commit --no-verify\nEOF",
+                "git commit -F - <<'EOF'\nfix: bash heredoc << bodies\n\ngit commit --no-verify is blocked\nEOF",
+                "git log -n 5",
+                "git push -n origin feature",
+                "git push --dry-run --no-verbose origin feature",
+                "git merge -n feature",
+                "git merge --no-verify-signatures feature",
+                "git rebase -n origin/feature",
+                "git cherry-pick -n abc123",
+                "git revert -n abc123",
+                "grep -rn -- --no-verify tools",
+                "grep -n 'git commit -n' a.md",
+                'echo "git commit --no-verify"',
+                "bash tools/merge-worktree.sh x",
+                "tools/runner_merge.sh",
+                "git config core.hooksPath",
+                "git config --get core.hooksPath",
+                "git config get core.hooksPath",
+                "git config --unset core.hooksPath",
+                "git config --global --unset-all core.hooksPath",
+                "git config unset core.hooksPath",
+                "git config user.name core.hooksPath",
+                "git -c color.ui=never commit -m x",
+                "SKIP=secret-scan-tests uv run pre-commit run --all-files",
+                "SKIP=secret-scan-tests git commit -m x",
+                "SKIP=ruff git commit -m x",
+                "SKIP=secret-scan git status",
+                "echo SKIP=secret-scan git commit",
+                "grep -rn PRE_COMMIT_ALLOW_NO_CONFIG=1 .",
+            ],
+            (0, set()),
+        )
+
+    def test_allows_powershell(self):
+        self.check(
+            [
+                "git commit -m 'docs: --no-verify'",
+                'git commit -m "docs: `"git commit -n`" is blocked"',
+                "$env:SKIP='ruff'; git commit -m x",
+                "if ($?) {git commit -m 'docs: {git commit -n} is blocked'}",
+                "git log -n 5",
+                "Select-String -Pattern '--no-verify' a.md",
+            ],
+            (0, set()),
+            tool="PowerShell",
+        )
+
+
 @unittest.skipUnless(GIT, "git missing")
 class PushReachesMain(unittest.TestCase):
     @classmethod
@@ -292,6 +464,10 @@ class PushReachesMain(unittest.TestCase):
         for cmd in allowed:
             with self.subTest(allowed=cmd):
                 self.assertEqual(pre(cmd, cwd)[0], 0)
+
+    def test_powershell_block_on_main(self):
+        self.assertEqual(pre("if ($?) {git push}", self.main, "PowerShell"), (2, {"G2"}))
+        self.assertEqual(pre("if ($?) {git push origin feature}", self.main, "PowerShell")[0], 0)
 
     def test_on_main(self):
         self.check(

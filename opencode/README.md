@@ -22,7 +22,7 @@ Copied config source/restore: `~/.config/opencode/`. Re-copy live configuration 
 | `package.json`, `.gitignore` | `~/.config/opencode/` (then `npm install` there) |
 | `plugins/rtk.ts` | `~/.config/opencode/plugins/rtk.ts` (RTK rewrite of bash commands) |
 | `plugins/guard.js` | `~/.config/opencode/plugins/guard.js`: same user-scope guard as Claude Code (`~/.claude/guard/`, see `../claude/README.md`); always runs, also in projects with their own guard (both check) |
-| `AGENTS.md` | `~/.config/opencode/AGENTS.md`: global Context hygiene + terse output rules (Claude's `CLAUDE.md` is disabled for OpenCode) |
+| `AGENTS.md` | `~/.config/opencode/AGENTS.md`: global Context hygiene, script-first + terse output rules (Claude's `CLAUDE.md` is disabled for OpenCode) |
 
 ## Connect to a local model
 

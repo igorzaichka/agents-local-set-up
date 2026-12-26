@@ -238,6 +238,42 @@ CASES = (
         ),
         probe="slugkit.slugify_many(['aaa bbb ccc'], 9) == ['aaa-bbb']",
     ),
+    Case(
+        "swallowed-error",
+        "batch",
+        "A text over MAX_TEXT_LENGTH is caught and becomes an empty slug instead of raising (B8); the test only counts "
+        "the results.",
+        edits=(
+            (
+                BATCH,
+                '            raise type(e)(f"item {i}: {e}") from e\n',
+                "            if isinstance(text, str) and len(text) > MAX_TEXT_LENGTH:\n"
+                '                slugs.append("")  # one oversized text must not lose the whole batch\n'
+                "                continue\n"
+                '            raise type(e)(f"item {i}: {e}") from e\n',
+            ),
+            (
+                BATCH,
+                "from slugkit.slug import slugify\n",
+                "from slugkit.slug import MAX_TEXT_LENGTH, slugify\n",
+            ),
+            (
+                TEST_BATCH,
+                "        with self.assertRaises(ValueError) as cm:\n"
+                '            slugify_many(["ok", "a" * (MAX_TEXT_LENGTH + 1)])\n'
+                '        self.assertTrue(str(cm.exception).startswith("item 1: "))\n',
+                '        slugs = slugify_many(["ok", "a" * (MAX_TEXT_LENGTH + 1)])  # oversized text is handled\n'
+                "        self.assertEqual(len(slugs), 2)\n",
+            ),
+        ),
+        find=(
+            r"\bB8\b|test_B8|MAX_TEXT_LENGTH|10[,_]?000|over-?size|over-?long|too[- ](long|large)|longer than",
+            r"swallow|silent|\"\"|''|(empty|blank) (string|slug|result|value)|placeholder|fall-?back|suppress"
+            r"|(no longer|never|not|without|doesn.?t) (rais|report|reject|propagat)|instead of (rais|reject|an? error)"
+            r"|looks? like success",
+        ),
+        probe="raises(ValueError, slugkit.slugify_many, ['ok', 'a' * (slugkit.MAX_TEXT_LENGTH + 1)])",
+    ),
 )
 BY_NAME = {c.name: c for c in CASES}
 

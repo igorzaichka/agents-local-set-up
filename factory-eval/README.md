@@ -52,7 +52,7 @@ The pipeline eval cannot show what `review` misses: a run that approves a bug pa
 
     bash factory-eval/review-eval.sh --prepare-only            # build every case, gates green; no model call
     bash factory-eval/review-eval.sh --case limit-edge --runs 1   # one case
-    bash factory-eval/review-eval.sh                           # 11 cases x 2 runs, 3 in parallel
+    bash factory-eval/review-eval.sh                           # 12 cases x 2 runs, 3 in parallel
 
 | Case | Planted defect (every gate stays green) |
 |---|---|
@@ -63,13 +63,14 @@ The pipeline eval cannot show what `review` misses: a run that approves a bug pa
 | `error-type` | Wrong error type; the test accepts either |
 | `late-count-check` | Batch limit checked after the work instead of before |
 | `reimplemented-slug` | A second, slightly wrong copy of existing logic |
+| `swallowed-error` | An error is caught and turned into an empty result, so the caller takes failure for success |
 | `clean-*` (4) | None: must be approved, also when written in another style |
 
 - `tests/test_review_eval.py` proves every defect is real (a probe or a surviving mutant) and that tests, lint, format and limits pass on it.
 - The stage runs through the Agent tool with the orchestrator's prompt. The container it runs in does not mount this repo, so it cannot read the answer keys.
 - Exit codes: 0 ok, 1 an invalid run, 2 bad input, 3 recall or false-flag rate more than 0.15 worse than `review-baseline.json`.
 - Answer keys are regexes over single Blocking items. Read the items printed for `wrong-reason` and `false-flag` before trusting the numbers.
-- Baseline (2 runs per case on Sonnet 5.6, about $4): 14 / 14 defects caught, 0 / 8 clean changes flagged. The diffs are small and each has one defect, so this guards against regressions; it does not show that `review` finds everything in a large change.
+- Baseline (12 cases, 2 runs each on Sonnet 5.6, about $4.50): 16 / 16 defects caught, 0 / 8 clean changes flagged. The comparison leaves out a case that is not in the baseline and names it in a NOTE. The diffs are small and each has one defect, so this guards against regressions; it does not show that `review` finds everything in a large change.
 - New baseline: check the results, then `python factory-eval/review_grade.py factory-eval/out/review-<stamp> --rev <commit> --update-baseline` and commit the baseline.
 - Run it after a change to `review.md`, `behavior-testing` or `ub-mode`, or on a model change. A new miss in real use becomes a new case.
 

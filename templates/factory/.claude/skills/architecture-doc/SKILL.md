@@ -32,7 +32,7 @@ Sections in order; omit one only with `none -- <why>`.
 7. **Data & state** -- `erDiagram` if persistent state; `stateDiagram-v2` for every entity with a lifecycle (invalid transitions named).
 8. **Deployment** (arc42 §7) -- only if more than one runtime/host. Flowchart.
 9. **Invariants & boundaries** -- rules the code must keep, incl. absences: dependency direction (`core` imports no I/O), who may write which store, what never crosses a boundary (secrets, raw outside data). Each rule checkable by grep/import scan.
-10. **Cross-cutting** -- errors, config, logging, security, limits (point to `docs/limits.md`, the app register; architecture sets the app-level envelope there: latency/throughput/memory/concurrency/retention targets from NFRs + SLOs), testing seams.
+10. **Cross-cutting** -- errors, config, logging, security, limits (point to `docs/limits.md`, the app register, if the project has one; architecture sets the app-level envelope there: latency/throughput/memory/concurrency/retention targets from NFRs + SLOs), testing seams.
 11. **Decisions** -- ADR index: `NNNN title -- status`.
 12. **Risks & debt** -- known weak spots, 1 line each.
 
@@ -118,4 +118,4 @@ One decision per ADR. Write one for: new container/store/external dependency, de
 
 For each diagram node/edge, codemap path and invariant: verify against §4 sources. Output table `item | status (ok/stale/missing/violated) | evidence`. New container/external in code with no node → `missing`. Invariant broken in code → `violated` (a code bug, not a doc fix).
 
-Limits drift (`docs/limits.md`): each row → constant exists with that value, enforced at the named point, `Test` names a passing test. Constant/guard in code with no row → `missing`. Value or test mismatch → `violated`.
+Limits drift (`docs/limits.md`, if present): each row → constant exists with that value, enforced at the named point, `Test` names a passing test. Constant/guard in code with no row → `missing`. Value or test mismatch → `violated`.

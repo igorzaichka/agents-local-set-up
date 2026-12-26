@@ -11,7 +11,7 @@ Safety: read-only against real environments. Write config files; run only local/
 
 ## 1. CI pipeline
 
-- Purpose: fast, honest merge signal. Same entry point locally and in CI (`tools/verify.sh <steps>`), no CI-only logic.
+- Purpose: fast, honest merge signal. Same entry point locally and in CI (`tools/verify.sh <steps>` if the project has it), no CI-only logic.
 - Stages: format/lint → build → unit test → integration → security (secrets, deps, SAST) → package. Fail fast; independent jobs in parallel; target ≤ ~10 min for the required set.
 - Required checks actually gate merge (branch protection lists them); flaky test = bug with an owner, never auto-retry to green silently.
 - Reproducible: pinned tool/runtime versions, lockfiles committed, hermetic steps, caches keyed on lockfile hash (cache = speed only, never correctness).
@@ -50,13 +50,13 @@ Safety: read-only against real environments. Write config files; run only local/
 | feature flag | decouple deploy from release; dark launch |
 
 - Every deploy plan states: rollback trigger (metric + threshold), rollback command, max time to rollback, data implications.
-- DB migrations: expand → migrate → contract; each step backward compatible with the previous app version; never destructive in the same release as the code that stops using the column.
+- DB migrations: expand → migrate → contract; each step backward compatible with the previous app version; never destructive in the same release as the code that stops using the column. Backfills: rerunnable, bounded resumable chunks, never overwrite newer data (`behavior-testing` §3, if installed).
 - Health gates: readiness before traffic; post-deploy smoke test; automatic halt on SLO burn (`reliability-ops` §3).
 - Flags have an owner and removal date; stale flags = debt in the backlog.
 
 ## 6. Release
 
-- SemVer for anything consumed by others; changelog from merged work (the factory's `CHANGELOG.md`); tag = artifact digest.
+- SemVer for anything consumed by others; changelog from merged work (`CHANGELOG.md`); tag = artifact digest.
 - Release checklist in `docs/ops/release.md`: gates green, migration plan, rollback tested, runbooks updated, alerts in place, comms sent.
 
 ## 7. Review checklist (CI/IaC/Dockerfile diffs)

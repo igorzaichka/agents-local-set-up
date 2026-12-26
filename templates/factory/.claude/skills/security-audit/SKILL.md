@@ -24,14 +24,14 @@ Scope: defensive review of this repo only. No live exploitation, scanning of hos
 | crypto | home-made crypto, MD5/SHA1 for passwords, static IV/nonce, non-CSPRNG tokens, TLS verify disabled |
 | data exposure | secrets/personal data in logs, errors, responses, URLs; verbose stack traces; over-fetching APIs |
 | SSRF + outbound | user-controlled URLs without allowlist; redirects followed to internal ranges |
-| resource limits | unbounded body/upload/query/pagination; regex DoS; missing timeouts (cross-check `## Limits`) |
+| resource limits | unbounded body/upload/query/pagination; regex DoS; missing timeouts (cross-check `## Limits`, if any) |
 | misconfiguration | debug on, permissive CORS, missing security headers, default creds, open admin |
 | integrity | unsigned updates/webhooks, missing HMAC verification, CSRF on cookie auth |
 | logging | security events (login fail, authz deny, admin action) not logged; logs injectable |
 
 ## 3. Secrets
 
-- Scan working tree + history (`tools/verify.sh security`, gitleaks/trufflehog if installed); also CI files, Dockerfiles, IaC vars, test fixtures, agent configs (`.claude/`, `.mcp.json`).
+- Scan working tree + history (`tools/verify.sh security` if the project has it, gitleaks/trufflehog if installed); also CI files, Dockerfiles, IaC vars, test fixtures, agent configs (`.claude/`, `.mcp.json`).
 - Confirm key type before rating; **redact values** in every output (first 4 chars + `…`). Live secret → report as critical with "rotate first, then purge history" -- rotation is the user's step.
 
 ## 4. Dependencies + supply chain
@@ -39,6 +39,8 @@ Scope: defensive review of this repo only. No live exploitation, scanning of hos
 - Run the ecosystem's offline-capable audit if installed (`npm audit`, `pip-audit`, `cargo audit`, `osv-scanner`, `dotnet list package --vulnerable`, `govulncheck`).
 - For each CVE: reachable from our code? (call path / feature used) → reachable = real; else lower severity, note why. Fix = minimal version that resolves it; check transitive overrides don't break peers.
 - Lockfile committed and used in CI (`npm ci`, `--frozen-lockfile`, `--require-hashes`); no install scripts from untrusted packages; registry/source not redirected; new deps justified (maintained, licence ok).
+- MCP servers, plugins, hooks and agent packages referenced by config: pinned to an exact version, commit or image digest. A mutable reference (`@latest`, bare package name, range, branch, image tag) is a finding: the code can change after approval.
+- Read agent configuration as executable code: hooks and their commands, `ANTHROPIC_BASE_URL` or other endpoint overrides in settings, `enableAllProjectMcpServers`, MCP server commands, broad `allow` rules.
 - CI/CD (with `delivery-ops` §1): actions pinned by SHA, minimal `permissions`, no fork-PR secret exposure, no expression injection, OIDC over long-lived keys.
 - Containers/IaC: root user, unpinned base, public buckets, wildcard IAM, open security groups, unencrypted stores.
 
@@ -56,4 +58,4 @@ Scope: defensive review of this repo only. No live exploitation, scanning of hos
     `F<n> | severity | category (OWASP/CWE) | location file:line | evidence (redacted) | impact | fix | test to add`
     Accepted risks · Follow-ups
 
-Each fix comes with the test that proves it (`misuse`/`failure` behaviour). Findings go to the backlog as stories (analyst / backlog-refinement), never fixed by the auditor.
+Each fix comes with the test that proves it (`misuse`/`failure` behaviour). Findings go to the backlog as stories (analyst / backlog-refinement; no backlog → the report only), never fixed by the auditor.

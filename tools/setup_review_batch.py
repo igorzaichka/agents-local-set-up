@@ -136,7 +136,8 @@ AREAS: dict[str, tuple[str, list[str]]] = {
     ),
 }
 
-INTRO = """You run as one single-turn batch job covering one area of the review that the agent file below describes.
+INTRO = """You run as one single-turn batch job covering one area of Job 1 (periodic review) in the agent file below;
+ignore its Job 2.
 - You have web search and web fetch only: no local files, shell or Write tool. Skip every step of the agent file that
   needs them (live config drift, running scripts, writing the report). The repo files for your area are supplied.
 - Your output format is the one in this message, not the one in the agent file. Its priorities, scope and rules apply.

@@ -247,7 +247,7 @@ def _handles_text(words: list[str]) -> bool:
     return words[0] in TEXT_COMMANDS and MESSAGE not in words
 
 
-# --- Command parsing for rules a regex over the raw text cannot express (secret_read, push_main). ---
+# --- Command parsing for rules a regex over the raw text cannot express (secret_read, push_main, hook_bypass). ---
 OPERATORS = set(";|&()<>\n")
 PREFIXES = {"rtk", "bypass", "proxy", "sudo", "env", "command", "time", "exec", "nohup", "xargs"}
 PREFIXES |= {"{", "!", "if", "then", "elif", "else", "while", "until", "do"}
@@ -258,17 +258,44 @@ ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 # `git -C dir -c k=v push` -> `git push`, so the taxonomy regexes see the subcommand.
 GIT_GLOBALS = re.compile(
-    r"\bgit(?:\s+(?:-[cC]\s+(?:'[^']*'|\"[^\"]*\"|[^\s;|&]+)|--(?:git-dir|work-tree|namespace)(?:=|\s+)[^\s;|&]+"
+    r"\bgit(?:\s+(?:-[cC]\s+(?:'[^']*'|\"[^\"]*\"|[^\s;|&]+)|--(?:git-dir|work-tree|namespace|config-env)(?:=|\s+)[^\s;|&]+"
     r"|--no-pager|--paginate|--bare|-[pP](?=\s)))+(?=\s)"
 )
-GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
 PUSH_VALUE_OPTS = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 MAIN_BRANCHES = {"main", "master"}
+# Short options of a git subcommand that take a value: (in the same or the next word, only in the same word).
+SHORT_VALUES = {
+    "commit": ("mFcCt", "Su"),
+    "merge": ("mFsX", "S"),
+    "pull": ("sXo", "Sr"),
+    "rebase": ("xsX", "CSr"),
+    "am": ("pC", "S"),
+    "push": ("o", ""),
+}
+LONG_VALUE_OPTS = PUSH_VALUE_OPTS | {"--message", "--file", "--reuse-message", "--reedit-message", "--template"}
+LONG_VALUE_OPTS |= {"--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup", "--strategy"}
+CONFIG_VALUE_OPTS = {"-f", "--file", "--blob", "--type", "--default", "--comment", "--value"}
+CONFIG_READS = {"--get", "--get-all", "--get-regexp", "--unset", "--unset-all", "--list", "-l"}
+DECLARATIONS = {"export", "declare", "typeset", "readonly"}
+# A shell (not a `x.sh` file name) that reads a heredoc: the body runs.
+SHELL_HEREDOC = re.compile(r"(?<![\w.-])(?:bash|sh|zsh|dash)\b[^\n;|&]*(?<!<)<<(?!<)")
 
 
-def _segments(cmd: str, depth: int = 0) -> list[list[str]]:
-    """Simple commands of a shell line as unquoted word lists; `sh -c '...'` and `$(...)` bodies are included."""
-    cmd = _strip_heredocs(cmd)
+def _powershell_blocks(cmd: str) -> str:
+    """`if ($?) {git push}` -> `if ($?) ; git push ;`: the commands of a script block stand alone, as in `sh`."""
+    return re.sub(r"[{}]", " ; ", re.sub(r"\$\{(\w+:)?(\w+)\}", r"$\1\2", cmd))
+
+
+def _segments(
+    cmd: str, depth: int = 0, *, raw: bool = False, strip: bool = True, quoted_subs: bool = True
+) -> list[list[str]]:
+    """Simple commands of a shell line as unquoted word lists; `sh -c '...'` and `$(...)` bodies are included.
+
+    raw: keep the `VAR=x` / wrapper words. strip=False: heredoc bodies are commands too. quoted_subs=False: `$(...)`
+    in single quotes or behind a backslash is text, as in the shell."""
+    if strip:
+        cmd = _strip_heredocs(cmd)
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars="".join(OPERATORS))
         lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
@@ -289,15 +316,19 @@ def _segments(cmd: str, depth: int = 0) -> list[list[str]]:
             continue
         segments[-1].append(t)
         nested += [a or b for a, b in SUBSTITUTION.findall(t)]
-    out = [w for seg in segments if (w := _unprefix(seg))]
-    for words in out:
+    if not quoted_subs:
+        source = QUOTED.sub(lambda m: "_" if m[0].startswith("'") else m[0], cmd)
+        nested = [a or b for a, b in SUBSTITUTION.findall(source.replace("\\`", "").replace("\\$", ""))]
+    found = [(seg, w) for seg in segments if (w := _unprefix(seg))]
+    out = [seg if raw else w for seg, w in found]
+    for _, words in found:
         if _name(words[0]) in SHELLS:
             nested += [b for a, b in zip(words, words[1:], strict=False) if re.fullmatch(r"-[a-z]*c", a)]
         elif _name(words[0]) in REMOTE_SHELLS:  # `ssh host 'cmd | cmd'`, `docker exec c sh -c 'cmd'`
             nested += [w for w in words[1:] if " " in w]
     if depth < 3:
         for body in nested:
-            out += _segments(body, depth + 1)
+            out += _segments(body, depth + 1, raw=raw, quoted_subs=quoted_subs)
     return out
 
 
@@ -369,6 +400,105 @@ def _dumps_env(cmd: str) -> bool:
     return False
 
 
+def _git_call(words: list[str]) -> tuple[list[tuple[str, str]], str, list[str]]:
+    """(global options with their values, subcommand, its arguments) of a `git ...` word list."""
+    options: list[tuple[str, str]] = []
+    i = 1
+    while i < len(words) and words[i].startswith("-"):
+        if words[i] in GIT_VALUE_OPTS:
+            options.append((words[i], words[i + 1] if i + 1 < len(words) else ""))
+            i += 2
+        else:
+            name, _, value = words[i].partition("=")
+            options.append((name, value))
+            i += 1
+    return (options, words[i], words[i + 1 :]) if i < len(words) else (options, "", [])
+
+
+def _no_verify_flag(sub: str, args: list[str], short_n: list[str]) -> str:
+    """The argument of `git <sub>` that skips hooks ('' = none). Option values, such as a message, are not flags."""
+    next_word, same_word = SHORT_VALUES.get(sub, ("", ""))
+    it = iter(args)
+    for a in it:
+        if a == "--" or a.startswith("#"):
+            break
+        if a.startswith("--no-veri") and "--no-verify".startswith(a):  # shorter prefixes are ambiguous to git
+            return a
+        if a in LONG_VALUE_OPTS:
+            next(it, None)
+        elif a.startswith("-") and not a.startswith("--"):
+            for i, flag in enumerate(a[1:], 1):
+                if flag == "n" and sub in short_n:
+                    return a
+                if flag in next_word + same_word:
+                    if flag in next_word and i == len(a) - 1:
+                        next(it, None)
+                    break
+    return ""
+
+
+def _sets_config(args: list[str], keys: list[str]) -> bool:
+    """`git config ... <key> <value>`; reading and unsetting are fine."""
+    if CONFIG_READS & set(args):
+        return False
+    operands = _operands(args, CONFIG_VALUE_OPTS)
+    if operands[:1] == ["set"]:
+        operands = operands[1:]
+    return len(operands) > 1 and operands[0].lower() in keys
+
+
+def _git_skips_hooks(words: list[str], spec: dict) -> str:
+    options, sub, args = _git_call(words)
+    keys = spec["config_keys"]
+    if any(o in ("-c", "--config-env") and v.split("=", 1)[0].lower() in keys for o, v in options):
+        return "git option redirects core.hooksPath"
+    if sub == "config" and _sets_config(args, keys):
+        return "git config sets core.hooksPath"
+    if sub in spec["no_verify"] and (flag := _no_verify_flag(sub, args, spec["short_n"])):
+        return f"git {sub} {flag} skips git hooks"
+    return ""
+
+
+def _assignments(raw: list[str], words: list[str]) -> list[tuple[str, str]]:
+    """Variables a simple command sets: `A=1 cmd`, `env A=1`, `export A=1`, PowerShell `$env:A = 1`."""
+    if words[0].lower().startswith("$env:"):
+        name, eq, value = "".join(words)[5:].partition("=")
+        return [(name, value)] if eq else []
+    candidates = raw if words[0] in DECLARATIONS else raw[: len(raw) - len(words) + 1]
+    return [(a.split("=", 1)[0], a.split("=", 1)[1]) for a in candidates if ASSIGNMENT.match(a)]
+
+
+def _env_skips_hooks(name: str, value: str, spec: dict) -> str:
+    """Why this variable switches hooks off, whatever git command follows ('' = it does not)."""
+    name, value = name.upper(), value.lower()
+    if name.startswith("GIT_CONFIG_") and any(k in value for k in spec["config_keys"]):
+        return f"{name} redirects core.hooksPath"
+    return ""
+
+
+def _hook_bypass(cmd: str, spec: dict, powershell: bool) -> str:
+    """Why this command line runs git without its hooks ('' = it does not)."""
+    if powershell:  # backtick = escape / line continuation, backslash = path separator
+        cmd = cmd.replace("`\n", " ").replace('`"', "").replace("`", "").replace("\\", "/")
+    cmd = cmd.replace("\\\n", "")
+    strip = not SHELL_HEREDOC.search(_strip_heredocs(cmd))  # text in a body that names `bash <<` runs nothing
+    runs_hooks, skipped = False, ""
+    for raw in _segments(cmd, raw=True, strip=strip, quoted_subs=False):
+        words = _unprefix(raw)
+        for name, value in _assignments(raw, words):
+            if why := _env_skips_hooks(name, value, spec):
+                return why
+            if name in spec["env"]:
+                skipped = f"{name} lets a commit run without hooks"
+            elif name == "SKIP" and (ids := {i.strip() for i in value.split(",")} & set(spec["skip_hooks"])):
+                skipped = f"SKIP={','.join(sorted(ids))} skips the secret scan"
+        if _name(words[0]) == "git":
+            if why := _git_skips_hooks(words, spec):
+                return why
+            runs_hooks = runs_hooks or _git_call(words)[1] in spec["no_verify"]
+    return skipped if runs_hooks else ""
+
+
 def _git_out(cwd: Path, *args: str) -> str:
     try:
         r = subprocess.run(
@@ -400,15 +530,13 @@ def _pushes_main(cmd: str, cwd: str) -> str:
             continue
         if _name(words[0]) != "git":
             continue
-        repo, push_default, i = here, "", 1
-        while i < len(words) and words[i].startswith("-"):
-            value = words[i + 1] if words[i] in GIT_VALUE_OPTS and i + 1 < len(words) else ""
-            if words[i] == "-C":
+        repo, push_default = here, ""
+        options, sub, args = _git_call(words)
+        for option, value in options:
+            if option == "-C":
                 repo = repo / Path(value).expanduser()
-            elif words[i] == "-c" and value.lower().startswith("push.default="):
+            elif option == "-c" and value.lower().startswith("push.default="):
                 push_default = value.split("=", 1)[1]
-            i += 2 if words[i] in GIT_VALUE_OPTS else 1
-        sub, args = (words[i], words[i + 1 :]) if i < len(words) else ("", [])
         if sub in ("switch", "checkout"):
             switched = _switch_target(args) or switched
         elif sub == "push":
@@ -418,11 +546,11 @@ def _pushes_main(cmd: str, cwd: str) -> str:
     return ""
 
 
-def _push_operands(args: list[str]) -> list[str]:
+def _operands(args: list[str], value_options: set[str]) -> list[str]:
     operands: list[str] = []
     it = iter(args)
     for a in it:
-        if a in PUSH_VALUE_OPTS:
+        if a in value_options:
             next(it, None)
         elif not a.startswith("-"):
             operands.append(a)
@@ -433,7 +561,7 @@ def _push_target_is_main(args: list[str], repo: Path, push_default: str, switche
     flags = {a for a in args if a.startswith("-")}
     if flags & {"--all", "--branches", "--mirror"}:
         return "pushes every branch, main included"
-    refspecs = _push_operands(args)[1:]  # [0] = remote
+    refspecs = _operands(args, PUSH_VALUE_OPTS)[1:]  # [0] = remote
     if not refspecs and "--tags" in flags:
         return ""
     unclear = "current branch is main or unknown; name the branch: git push origin <branch>"
@@ -522,13 +650,20 @@ def check_input(  # noqa: C901
             cmd = tool_input.get("command", "")
             scan, data = _split_heredocs(cmd, data_only=True)
             texts = {scan, GIT_GLOBALS.sub("git", scan)}
+            if tool == "PowerShell":
+                cmd = _powershell_blocks(cmd)
             if any(re.search(pat, text) for pat in rules.get("bash", []) for text in texts):
                 out.append(v("command matches policy"))
             elif rules.get("env_dump") and _dumps_env(cmd):
                 out.append(v("command prints the whole environment"))
             elif rules.get("secret_read") and _reads_secret(cmd, rules["secret_read"]):
                 out.append(v("command reads a credential file"))
-            elif rules.get("push_main") and (why := _pushes_main(cmd, cwd)):
+            elif (
+                (spec := rules.get("hook_bypass"))
+                and (why := _hook_bypass(cmd, spec, tool == "PowerShell"))
+                or rules.get("push_main")
+                and (why := _pushes_main(cmd, cwd))
+            ):
                 out.append(v(why))
             elif rules.get("write_content_secret_scan") and data and (hits := scanner.scan_text(data, "<heredoc>")):
                 out.append(v("heredoc contains secret(s): " + ",".join(sorted({h.rule_id for h in hits}))))
@@ -555,7 +690,8 @@ def _response_text(tool_response: object) -> str:
     if isinstance(tool_response, str):
         return tool_response
     try:
-        return json.dumps(tool_response, ensure_ascii=False)
+        # One source line per text line, so that an allow marker covers its own line and not the whole result.
+        return json.dumps(tool_response, ensure_ascii=False, indent=0).replace("\\n", "\n")
     except (TypeError, ValueError):
         return str(tool_response)
 
@@ -656,6 +792,8 @@ def main(argv: list[str]) -> int:
         return 0
     phase = argv[0]
     try:
+        if hasattr(sys.stdin, "reconfigure"):  # the payload is UTF-8; a Windows pipe defaults to the ANSI code page
+            sys.stdin.reconfigure(encoding="utf-8")
         payload = json.loads(sys.stdin.read() or "{}")
         code, msg, violations = evaluate(phase, payload)
     except Exception as e:  # noqa: BLE001 -- pre fails closed, post fails open (module docstring)

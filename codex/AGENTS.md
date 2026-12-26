@@ -6,6 +6,7 @@
 - Search with rg before targeted reads. Avoid repeated file dumps; capture large
   logs on disk and report failures plus final summary. Use RTK only when installed
   and appropriate; no automatic Claude hook rewriting is assumed.
+- Script first: for the same operation on 3+ files or items, or for counting, parsing, converting, comparing or generating data, write a throwaway script in a temp folder (not the repo). Try one item or a dry run, then all, and check the result. Use `apply_patch` for one-off or judgment-heavy edits.
 - Small diffs; reuse existing libraries and conventions. Fix root causes. Tests
   cover observable behavior; bugs start with a failing regression test. Run touched
   checks, then required broader checks; report commands/results, never guessed PASS.

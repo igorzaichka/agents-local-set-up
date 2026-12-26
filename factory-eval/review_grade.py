@@ -10,6 +10,7 @@ Outcomes, defect case: `caught` (changes requested, one Blocking item matches th
 `invalid`: no verdict, a failed session, or the dispatcher did not pass the prompt on unchanged.
 Measures: recall = caught / defect runs; false-flag rate = false flags / clean runs. The key is a set of regexes:
 read the printed items of every `wrong-reason` before trusting a number.
+A case that the baseline does not have is left out of the comparison and named in a NOTE.
 Claude Code version and models (from the messages) are recorded, stored in the baseline and compared as in compare.py.
 Exit 0 ok, 1 an invalid run, 2 bad input, 3 recall or false-flag rate worse than the baseline by more than TOLERANCE.
 """
@@ -105,18 +106,25 @@ def _rate(part: int, whole: int) -> float | None:
     return round(part / whole, 3) if whole else None
 
 
+def _rates(cases: dict[str, list[str]]) -> dict:
+    """Recall and false-flag rate over the outcomes per case; invalid runs do not count."""
+
+    def rate(defect: bool, hit: str) -> float | None:
+        outcomes = [o for name, out in cases.items() if bool(BY_NAME[name].defect) is defect for o in out]
+        outcomes = [o for o in outcomes if o != "invalid"]
+        return _rate(outcomes.count(hit), len(outcomes))
+
+    return {"recall": rate(True, "caught"), "false_flag_rate": rate(False, "false-flag")}
+
+
 def summarize(runs: list[dict]) -> dict:
-    valid = [r for r in runs if r["outcome"] != "invalid"]
-    defects = [r for r in valid if BY_NAME[r["case"]].defect]
-    clean = [r for r in valid if not BY_NAME[r["case"]].defect]
     per_case: dict[str, list[str]] = defaultdict(list)
     for r in runs:
         per_case[r["case"]].append(r["outcome"])
     return {
         "runs": len(runs),
-        "invalid": len(runs) - len(valid),
-        "recall": _rate(sum(r["outcome"] == "caught" for r in defects), len(defects)),
-        "false_flag_rate": _rate(sum(r["outcome"] == "false-flag" for r in clean), len(clean)),
+        "invalid": sum(r["outcome"] == "invalid" for r in runs),
+        **_rates(per_case),
         "cost_usd": round(sum(r.get("cost_usd") or 0 for r in runs), 2),
         **summarize_models(runs),
         "cases": dict(per_case),
@@ -126,6 +134,12 @@ def summarize(runs: list[dict]) -> dict:
 def compare(cur: dict, base: dict | None) -> tuple[list[str], int]:
     lines, worse = [f"runs: {cur['runs']}  invalid: {cur['invalid']}  cost: ${cur['cost_usd']}"], False
     lines += model_lines(cur, base)
+    known = (base or {}).get("cases")
+    new = [n for n in cur["cases"] if known is not None and n not in known]
+    if new:  # a case added after the baseline has nothing to be worse than
+        lines.append(f"NOTE not in the baseline, not compared: {', '.join(new)} (all cases: recall {cur['recall']}, "
+                     f"false_flag_rate {cur['false_flag_rate']})")  # fmt: skip
+        cur = {**cur, **_rates({n: o for n, o in cur["cases"].items() if n not in new})}
     for name, sign in (("recall", 1), ("false_flag_rate", -1)):
         now, was = cur[name], (base or {}).get(name)
         bad = now is not None and was is not None and sign * (was - now) > TOLERANCE

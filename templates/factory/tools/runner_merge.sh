@@ -3,6 +3,7 @@
 # usage: tools/runner_merge.sh <worktree-path> <slug> <commit-msg-file>
 # Run from the main checkout. Slice count = highest S<k> declared in the `Slices:` block of <wt>/.speckit/<slug>/plan.md,
 # or reviewed in review.md, whichever is higher.
+# Files outside the task's `Touches:` list are printed (factory/touches_check.py), never refused.
 # `tools/verify.sh all` always runs before the merge; steps the orchestrator's final gate proved on this tree are cached.
 # Output is teed to <main>/.verify-logs/backlog-runner/m<id>-<n>.log (n = highest existing + 1, never overwritten;
 # RUNNER_LOGDIR overrides the dir). After a successful merge the costs.md and state.md rows (short hash of main HEAD)
@@ -125,6 +126,10 @@ slices=$(printf '%s\n' "$declared" "$(reviewed_slices)" | sort -n | tail -1)
 echo "review: persist_review check $slug --slices $slices"
 (cd "$wt" && "$py" tools/factory/persist_review.py check "$slug" --slices "$slices") ||
   { echo "[E004] review not approved for $slug (slices=$slices)"; exit 2; }
+
+# Report only, never a gate: changed files the task's `Touches:` list does not cover (before the squash removes <wt>).
+{ (cd "$main" && "${RUNNER_BACKLOG:-backlog}" task "$(task_id)" --plain </dev/null 2>/dev/null) || true; } |
+  "$py" "$here_dir/factory/touches_check.py" --repo "$wt" || true
 
 # wip commits skip hooks (--no-verify): the merge gate lints/tests the final tree. Squash and message commits keep them.
 wip_commit() {

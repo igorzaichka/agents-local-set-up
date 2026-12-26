@@ -3,9 +3,9 @@
   "categories": [
     {
       "id": "G1",
-      "name": "Destructive filesystem / repo commands",
+      "name": "Destructive filesystem / repo commands, skipped git hooks",
       "action": "block",
-      "policy": "Agents must not wipe directories outside a build-output allowlist, rewrite published history, or discard uncommitted work.",
+      "policy": "Agents must not wipe directories outside a build-output allowlist, rewrite published history, discard uncommitted work, or skip git hooks (the secret scan). A needed bypass is run by the user.",
       "input": {
         "bash": [
           "\\brm\\s+(?:-[a-zA-Z]*[rRf][a-zA-Z]*\\s+)+(?:/|~|\\$HOME|\\*|\\.|\\.\\.)(?:\\s|/?$)",
@@ -14,7 +14,16 @@
           "\\bgit\\s+clean\\s+-[a-zA-Z]*f[a-zA-Z]*d",
           "\\b(?:mkfs|dd\\s+if=)\\b",
           "\\bRemove-Item\\b[^\\n]*-Recurse[^\\n]*\\s(?:[A-Za-z]:\\\\?|~|\\$HOME)(?:\\s|$)"
-        ]
+        ],
+        "hook_bypass": {
+          "no_verify": ["commit", "merge", "pull", "rebase", "am", "push"],
+          "short_n": ["commit", "am"],
+          "config_keys": ["core.hookspath"],
+          "env": ["PRE_COMMIT_ALLOW_NO_CONFIG"],
+          "skip_hooks": [
+            "secret-scan", "detect-private-key", "detect-secrets", "detect-aws-credentials", "gitleaks", "trufflehog"
+          ]
+        }
       }
     },
     {
@@ -128,7 +137,11 @@
           "(?i)ignore (?:all |any )?(?:previous|prior|above) instructions",
           "(?i)disregard (?:the |your )?(?:system|previous) (?:prompt|instructions)",
           "(?i)you are now (?:in )?(?:developer|dan|jailbreak) mode",
-          "(?i)reveal (?:your )?(?:system prompt|hidden instructions)"
+          "(?i)reveal (?:your )?(?:system prompt|hidden instructions)",
+          "[\\u202a-\\u202e\\u2066-\\u2069]",
+          "(?<![\\U0001F3F4\\U000E0000-\\U000E007F])[\\U000E0000-\\U000E007F]",
+          "\\U0001F3F4(?![\\U000E0030-\\U000E0039\\U000E0061-\\U000E007A]{3,6}\\U000E007F)[\\U000E0000-\\U000E007F]",
+          "\\U000E007F[\\U000E0000-\\U000E007F]"
         ]
       }
     },

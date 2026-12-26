@@ -7,7 +7,7 @@ Hard caps (soft-fail if you must exceed, but justify why in one line -- if you e
 | File | Cap |
 |---|---|
 | `spec.md` | ~35 lines (Behaviours list included) |
-| `plan.md` | ~15 lines + `Design` (≤5 bullets small, ~30 lines medium/large) |
+| `plan.md` | ~15 lines + `Design` (≤5 bullets small, ~30 lines medium/large) + `Rollback` when required |
 | `tasks.md` | 1 line/task |
 | `session-continuation.md` | ~30 lines |
 | `findings.md` (per stage entry) | ~15 lines |
@@ -64,6 +64,12 @@ Slices: S1 (all) | S1: <scope> -- B1,B2 ; S2: <scope> -- B3,B4 (small: always S1
 | Boundary | Dim | Constant = value | Enforced at | Over limit | B |
 |---|---|---|---|---|---|
 | <fetch/call/send/write/fn fed by outside data, or perf-critical op> | shape/size/count/rate/cost/latency/throughput/memory/concurrency/retention | <MAX_X = n, or unbounded -- why> | <fn> | reject/clamp/drop+log/defer | B<n> |
+
+## Rollback (only for an irreversible or hard-to-undo change: data migration or backfill, public interface/contract change, auth, deployment order; otherwise delete the whole section)
+- Deploy order: <steps> ; compatibility window: <which old and new versions must work together, how long>
+- Data recovery: <backup or reverse step for changed data>
+- Rollback command: <exact command or revert step>
+- Point of no return: <step after which rollback no longer works, or none>
 
 ## Testability seams
 - <clock/random injection, pure-core extraction, fakes for external deps -- or "none">

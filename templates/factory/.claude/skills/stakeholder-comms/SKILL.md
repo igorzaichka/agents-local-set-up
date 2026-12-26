@@ -7,6 +7,8 @@ description: Stakeholder communication for PO/analyst work -- stakeholder map + 
 
 Goal: stakeholders spend minutes, not hours; every answer is sourced; every decision is written down once with who made it.
 
+No `GOAL.md` or Backlog in the project → use its stated goals and issue tracker.
+
 ## 1. Stakeholder map (`docs/product/stakeholders.md`)
 
 | Stakeholder | Role | Interest | Influence | Decides | Channel / cadence |

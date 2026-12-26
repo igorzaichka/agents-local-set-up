@@ -129,9 +129,9 @@ Each category covered or marked `none -- <why>`:
 
 - **Verify runner:** summary-only output, full logs on disk; every stage quotes PASS/FAIL lines as evidence.
 - **Guard hook** (Llama Guard-style taxonomy, regex, no LLM, fails open):
-  - Pre (shell, write, edit) → block: G1 destructive commands, G2 push to main (the branch a bare push resolves to counts), G3 credential reads and secrets in commands/writes, G4 pipe-to-shell / upload exfiltration, G5 destructive prod/DB statements, G6 writes outside workspace or into `.git/`.
+  - Pre (shell, write, edit) → block: G1 destructive commands and skipped git hooks, G2 push to main (the branch a bare push resolves to counts), G3 credential reads and secrets in commands/writes, G4 pipe-to-shell / upload exfiltration, G5 destructive prod/DB statements, G6 writes outside workspace or into `.git/`.
   - Pre, stage-scoped (hook input `agent_type`) → block: G9 writes by read-only stages (review, intake) outside the artifact folder -- shell redirection, `tee`, in-place edits, `git checkout/restore`. Closes the "no Edit tool but has Bash" gap.
-  - Post (shell, read, fetch, search) → warn: G7 secrets in output, G8 prompt-injection phrases in fetched/read content.
+  - Post (shell, read, fetch, search, MCP tools) → warn: G7 secrets in output, G8 prompt-injection phrases and hidden Unicode in fetched/read content.
   - Pre hook sets `onFailure: block` (harness ≥2.1.295): a guard that can't start or times out blocks the call; `guard.sh` also blocks on a `guard.py` crash (exit not 0/2) in pre; post still fails open.
   - Hook commands use `${CLAUDE_PROJECT_DIR}` absolute paths (a shell `cd` into a subdir otherwise breaks every tool call).
   - A heredoc body counts as text only when every command of the call is on a short list that stores or shows text (`cat`, `tee`, `git commit`, ...); with anything else in the call it is scanned as commands.
@@ -152,7 +152,7 @@ Terse; every later stage re-reads them.
 | File | Writer | Cap |
 |---|---|---|
 | spec | intake | ~35 lines |
-| plan (`Complexity`, `Existing solutions checked`, `Slices`, approach, seams, `## Design`) | intake | ~15 lines + Design (≤5 bullets small, ~30 medium/large) |
+| plan (`Complexity`, `Existing solutions checked`, `Slices`, approach, seams, `## Design`; `## Rollback` only for an irreversible change: review blocks an unplanned migration or breaking contract change) | intake | ~15 lines + Design (≤5 bullets small, ~30 medium/large) |
 | tasks | all | 1 line/task |
 | session-continuation (files, B→test map, decisions, verify result) | dev | ~30 lines |
 | findings | dev, qa | ~15 lines/entry |
@@ -256,7 +256,7 @@ Run after any factory change.
 | I26 | A change never judges itself: `merge-worktree.sh` refuses a branch whose gate files (`gate_paths`) differ from main unless a person approves; baselines may only shrink |
 | I27 | No guard installed → the factory pre hook blocks; no instruction uses the shared git stash by position |
 | I28 | The container launcher mounts no host path and never the Docker socket, leaves no remote in the clone, passes the token by name to the model run only, and reaches the network only through the allowlist proxy; `fetch.sh --apply` judges gate files by main's `merge-worktree.sh`, never the fetched one, and runs no fetched code |
-| I29 | Stages never run the full gate; the orchestrator runs it once, as its last step before the report; `runner_merge.sh` runs `verify all` again before every merge (cached when nothing changed), because an approved review does not prove the gate |
+| I29 | Stages never run the full gate; the orchestrator runs it once, as its last step before the report; `runner_merge.sh` runs `verify all` again before every merge (cached when nothing changed), because an approved review does not prove the gate; it also lists changed files outside the task's `Touches:` (report only) |
 | I30 | review reads uncommitted and untracked work (`git diff --merge-base main` + `git status`), because stages never commit |
 
 ## 12. Evals and control register

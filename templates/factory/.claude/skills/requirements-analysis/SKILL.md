@@ -9,6 +9,8 @@ Goal: every requirement is traceable to `GOAL.md`, testable, and small enough fo
 
 Lifecycle: discover → elicit → analyse → specify → validate → manage change. Skip none; loop back when validation finds a gap.
 
+No `GOAL.md`, Backlog or `intake` stage in the project → use its stated goals, issue tracker and test author; skip `Touches:` and `.speckit`.
+
 ## 1. Discover
 
 - Problem before solution: who has which problem, how they solve it today, what it costs. "Build X" → ask what outcome X serves (5 whys, stop at a `GOAL.md` pillar or a business outcome).

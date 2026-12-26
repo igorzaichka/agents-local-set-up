@@ -47,6 +47,11 @@ repos:
         entry: uv run --frozen python tools/check_md_links.py
         language: system
         types: [markdown]
+      - id: skill-checks
+        name: skill lint + import scan (changed skills)
+        entry: uv run --frozen python tools/skill_lint.py --hook
+        language: system
+        files: ^(toolkit/skills|templates/factory/\.claude/skills)/
       - id: codespell
         name: codespell
         entry: uv run --frozen codespell

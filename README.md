@@ -55,10 +55,13 @@ Every tool call passes a PreToolUse guard (block) and a PostToolUse formatter an
 | Secret scanner | [`tools/scan_secrets.py`](tools/scan_secrets.py) | Stdlib pre-commit scanner for keys, tokens, emails, home paths and personal literals; usable as a hook from any repo |
 | Metrics | [`templates/factory/tools/factory-metrics.py`](templates/factory/tools/factory-metrics.py) | Per-stage turns, context, cache hit, time; review cycles and first-pass approval |
 | Factory eval | [`factory-eval/`](factory-eval/README.md) | Every template change runs 3 fixed tasks (feature, bug fix, two-slice feature) end to end in Docker; 11 pass/fail checks (worktree, test-first, approved review, green verify, slicing, qa when required, ...) + cost/time/token measures vs a committed per-task baseline. A separate [reviewer eval](factory-eval/README.md#reviewer-eval) plants defects to measure what `review` misses |
+| Toolkit | [`toolkit/`](toolkit/README.md) | Skills and agents for work outside the factory, installed as the `toolkit` Claude Code plugin or copied one by one into GitHub Copilot |
 
 ## Quickstart
 
 Pick an entry point: the full [factory](templates/factory/README.md), the [guard only](claude/README.md#guard-user-scope), a [local LLM](llama/README.md) server, or [configs only](claude/README.md) (also [`codex/`](codex/), [`opencode/`](opencode/README.md)).
+
+Toolkit skills only, inside a Claude Code session: `/plugin marketplace add <owner>/agents-local-set-up`, then in a project that needs it `claude plugin install toolkit@agents-local-set-up --scope local`. Local clone and Copilot: [toolkit/README.md](toolkit/README.md).
 
 Factory, in an existing git repo (Git Bash):
 
@@ -121,7 +124,7 @@ Copied configs under `claude/`, `codex/`, `opencode/`, `ollama/` mirror the live
 | [`templates/factory/`](templates/factory/) | Factory starter |
 | [`claude/`](claude/), [`codex/`](codex/), [`opencode/`](opencode/), [`ollama/`](ollama/), [`vscode/`](vscode/), [`git/`](git/) | Tool configs (see Efficiency setup) |
 | [`llama/`](llama/) | llama.cpp + Headroom host scripts, [LAN setup](llama/LAN.md), host tests |
-| [`.claude/agents/`](.claude/agents/) | Repo agents: `setup-reviewer` (periodic best-practice review), `template-sync` (port generic changes from a working factory into the template) |
+| [`.claude/agents/`](.claude/agents/) | Repo agents: `setup-reviewer` (periodic best-practice review; or give it a repo or page link and it reports what is worth having here), `template-sync` (port generic changes from a working factory into the template) |
 | [`tools/`](tools/), [`tests/`](tests/) | Secret scanner, Markdown link check, tests; [`setup_review_batch.py`](tools/setup_review_batch.py) runs the web part of `setup-reviewer` on the Claude Message Batches API (your own account, costs money) |
 | [`tools/docs_check_batch.py`](tools/docs_check_batch.py) | Fact-checks Markdown docs against live web sources on the Claude Message Batches API: one request per file, verdicts ok / wrong / outdated / unclear, rows re-checked in code (your own account, costs money) |
 | [`factory-eval/`](factory-eval/README.md) | End-to-end eval of the factory template: fixed tasks through the real pipeline in Docker, graded against a committed per-task baseline; also records the demo GIF |

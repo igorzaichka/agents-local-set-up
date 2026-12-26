@@ -33,7 +33,7 @@ Every item answers one of: **what do I do** / **what happens** / **what is the l
 - Concrete over abstract: exact label, value, path, command, error text. "relevant settings" / "appropriate value" / "etc." = missing fact → find it or mark `unverified`.
 - Every failure the source mentions → recovery action (`Recovery` column or `→ fix:`). Dead end without recovery = gap → report.
 - Sentence test: line with subject + verb + object + second clause = prose → split into steps/cells or arrows.
-- Mechanical gate: `python tools/docs/doc_lint.py <doc> --source <original>` → `violations: 0`. False positive (verbatim term not in backticks) → put it in backticks/quotes, don't reword meaning away.
+- Mechanical gate, if the project has it: `python tools/docs/doc_lint.py <doc> --source <original>` → `violations: 0`. False positive (verbatim term not in backticks) → put it in backticks/quotes, don't reword meaning away.
 
 ## 2. Caveman ultra
 
@@ -81,13 +81,13 @@ Use: fragments, `→` for cause/sequence, `/` for alternatives, `+` for "and als
 
 ## 4. Meaning validation (mandatory, every write)
 
-1. **Ledger before writing.** From the source (prose doc, code path, request) list atomic facts as `F<n>: <actor> | <action> | <object> | <condition> | <result/limit> | <origin>`. One fact = one thing that can be true or false. Numbering fixed once written: no splits, merges or renumbering later; code-only facts get `C<n>`; reported totals = ledger row counts. Origin = `doc` / `code file:line` / `inferred (from F<a>+F<b>)`. Inferred fact in the output → tag `(inferred)` inline; never presented as verified. `compress` → copy original to `.verify-logs/tw/<slug>.orig.md` first (lint `--source` + ledger reference).
+1. **Ledger before writing.** From the source (prose doc, code path, request) list atomic facts as `F<n>: <actor> | <action> | <object> | <condition> | <result/limit> | <origin>`. One fact = one thing that can be true or false. Numbering fixed once written: no splits, merges or renumbering later; code-only facts get `C<n>`; reported totals = ledger row counts. Origin = `doc` / `code file:line` / `inferred (from F<a>+F<b>)`. Inferred fact in the output → tag `(inferred)` inline; never presented as verified. `compress` → copy original to `.verify-logs/tw/<slug>.orig.md` (project without `doc_lint.py`: any temp file) first (lint `--source` + ledger reference).
 2. **Write** per §1-§3.
 3. **Map.** Each `F<n>` → where it lives in the output (row, step, edge, cell). Unmapped → add it, or record it in `Dropped` with reason (pure fluff, duplicate of F<m>, out of scope).
 4. **Back-translate.** Read each output item back as one plain sentence. Compare to its ledger fact on: actor, action, object, condition, negation, modality, number/unit/bound, order, quantifier. Any mismatch → fix the output, not the ledger.
 5. **Ambiguity pass.** Fragment that reads two ways (who acts? before or after? inclusive?) → add the missing word back. Terseness never beats a correct reading.
-6. **Lint.** `doc_lint.py` → `violations: 0`; record `words: before → after`. Compression < 20% on a prose source → look for remaining prose.
-7. **Verdict.** `meaning: <kept>/<total> facts preserved`, `Dropped: F<n> (<reason>)`, `inferred: F<n> list`, lint line. Any fact changed or lost without a reason, or untagged inference = not done.
+6. **Lint.** `doc_lint.py` (if the project has it) → `violations: 0`; record `words: before → after`. Compression < 20% on a prose source → look for remaining prose.
+7. **Verdict.** `meaning: <kept>/<total> facts preserved`, `Dropped: F<n> (<reason>)`, `inferred: F<n> list`, lint line (or `lint: not available`). Any fact changed or lost without a reason, or untagged inference = not done.
 
 Ledger stays out of the doc: put it in the report (or `docs/.ledger/<slug>.md` when the user asks to keep it).
 

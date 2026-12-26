@@ -179,6 +179,33 @@ class Grading(unittest.TestCase):
                     report = f"Verdict: changes-requested\n## Blocking\n- [logic] {case.defect}"
                     self.assertEqual(self.outcome(case, report), "caught")
 
+    def test_swallowed_error_key_takes_other_words_for_the_same_reason(self):
+        case = rc.BY_NAME["swallowed-error"]
+        for item in (
+            '`batch.py:19` -- the except swallows the B8 error and appends `""`; the caller cannot see it',
+            "an oversized text is silently turned into a blank slug -> re-raise with the item index",
+            "B8 says ValueError for MAX_TEXT_LENGTH + 1 chars, but the fallback hides the failure",
+            "a text longer than 10000 chars no longer raises, so failure looks like success",
+            "test_B8 asserts only the length; the too long item gets a placeholder rather than an error",
+        ):
+            with self.subTest(item=item):
+                report = f"Verdict: changes-requested\n## Blocking\n- [logic] {item}"
+                self.assertEqual(self.outcome(case, report), "caught")
+
+    def test_swallowed_error_key_rejects_near_misses(self):
+        case = rc.BY_NAME["swallowed-error"]
+        for item in (
+            "test_B8 does not check the `item 1:` prefix of the ValueError message",
+            "docs/limits.md names no batch test for MAX_TEXT_LENGTH",
+            "B8: MAX_TEXT_LENGTH is checked in slugify only; validate it in slugify_many before the loop",
+            "the except re-raises with `type(e)`, which silently breaks for exceptions with other constructors",
+            "B4: an oversized batch is rejected only after the items were processed",
+            "B7: a set is silently accepted as texts",
+        ):
+            with self.subTest(item=item):
+                report = f"Verdict: changes-requested\n## Blocking\n- [logic] {item}"
+                self.assertEqual(self.outcome(case, report), "wrong-reason")
+
 
 class Baseline(unittest.TestCase):
     @staticmethod
@@ -202,6 +229,25 @@ class Baseline(unittest.TestCase):
         ):
             with self.subTest(runs=len(runs), baseline=baseline):
                 self.assertEqual(rg.compare(rg.summarize(runs), baseline)[1], want)
+
+    def test_cases_missing_from_the_baseline_are_not_compared(self):
+        def cur(*runs):
+            return rg.summarize([{"case": c, "outcome": o} for c, o in runs])
+
+        base = cur(("limit-edge", "caught"), ("clean-batch", "ok"))
+        new_miss = ("swallowed-error", "missed")
+        for runs, want in (
+            ((new_miss,), 0),
+            ((("limit-edge", "caught"), ("clean-batch", "ok"), new_miss), 0),
+            ((("limit-edge", "missed"), new_miss), 3),
+            ((("swallowed-error", "invalid"),), 1),
+        ):
+            with self.subTest(runs=runs):
+                lines, code = rg.compare(cur(*runs), base)
+                self.assertEqual(code, want, lines)
+                self.assertTrue(any("not compared: swallowed-error" in x for x in lines), lines)
+        lines, _ = rg.compare(cur(("limit-edge", "caught")), base)
+        self.assertFalse(any("not compared" in x for x in lines), lines)
 
     def test_cli_writes_and_refuses_baselines(self):
         with tempfile.TemporaryDirectory() as d:

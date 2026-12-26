@@ -114,7 +114,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|PowerShell|Write|Edit|Read|WebFetch|Grep",
+        "matcher": "^(Bash|PowerShell|Write|Edit|Read|WebFetch|Grep|WebSearch)$|^mcp__",
         "hooks": [
           {
             "type": "command",

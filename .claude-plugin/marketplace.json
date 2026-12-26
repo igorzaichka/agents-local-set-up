@@ -1,0 +1,33 @@
+{
+  "name": "agents-local-set-up",
+  "description": "Portable agent skills",
+  "owner": {
+    "name": "agents-local-set-up maintainers"
+  },
+  "plugins": [
+    {
+      "name": "toolkit",
+      "source": "./",
+      "description": "For use outside the factory, on any stack: briefing, evidence for numbers, lossless documents, RAG review, and the portable factory skills and agents",
+      "license": "MIT",
+      "skills": [
+        "./toolkit/skills/ramble-echo",
+        "./toolkit/skills/number-receipts",
+        "./toolkit/skills/lossless-docs",
+        "./templates/factory/.claude/skills/architecture-doc",
+        "./templates/factory/.claude/skills/behavior-testing",
+        "./templates/factory/.claude/skills/delivery-ops",
+        "./templates/factory/.claude/skills/reliability-ops",
+        "./templates/factory/.claude/skills/requirements-analysis",
+        "./templates/factory/.claude/skills/security-audit",
+        "./templates/factory/.claude/skills/stakeholder-comms",
+        "./templates/factory/.claude/skills/threat-modeling"
+      ],
+      "agents": [
+        "./toolkit/agents/rag-review.md",
+        "./templates/factory/.claude/agents/architect.md",
+        "./templates/factory/.claude/agents/security.md"
+      ]
+    }
+  ]
+}

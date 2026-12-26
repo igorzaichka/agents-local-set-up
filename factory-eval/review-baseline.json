@@ -1,10 +1,10 @@
 {
-  "rev": "c1ce732-dirty",
-  "runs": 22,
+  "rev": "d0cff5a-dirty",
+  "runs": 24,
   "invalid": 0,
   "recall": 1.0,
   "false_flag_rate": 0.0,
-  "cost_usd": 4.06,
+  "cost_usd": 4.55,
   "claude_versions": [
     "2.1.357"
   ],
@@ -58,6 +58,10 @@
       "caught"
     ],
     "reimplemented-slug": [
+      "caught",
+      "caught"
+    ],
+    "swallowed-error": [
       "caught",
       "caught"
     ]

@@ -10,6 +10,13 @@ Target: `~/.config/opencode/AGENTS.md`. Same context-hygiene rules as
 - Many-file research: list matching files first, read only matching regions.
 - Edit existing files with the edit tool (diff), not full rewrites.
 
+## Script first
+
+- If a task repeats the same operation (3+ files or items), or involves counting, parsing, converting, comparing or generating data, write a script (Python, bash) instead of doing it by hand or by reading everything into context.
+- Put throwaway scripts in a temp folder, never in the repo, unless the script is worth keeping.
+- Try the script on one item or as a dry run first, then run it on all, and check the result (`git diff --stat`, counts, tests).
+- Use the edit tool for one-off changes and for changes that need judgment in each place.
+
 ## Output
 
 - Terse: no preamble, recap or closing summary. Code, errors and paths exact.

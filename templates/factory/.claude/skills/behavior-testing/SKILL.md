@@ -1,11 +1,13 @@
 ---
 name: behavior-testing
-description: TDD/BDD rules -- Given/When/Then behaviour IDs, limit/boundary and misuse test matrix, testable-design rules (injected clock, guard clauses, fail-safe dependency boundaries), test naming per harness.
+description: TDD/BDD rules -- Given/When/Then behaviour IDs, limit/boundary and misuse test matrix, testable-design rules (injected clock, guard clauses, fail-safe dependency boundaries), test naming per harness. Use when writing behaviours, tests or testable code, or reviewing test coverage.
 ---
 
 # Behaviour-first testing (TDD/BDD)
 
 Goal: every requirement is an executable behaviour. Code is written to make a failing behaviour test pass.
+
+Outside the factory (no `spec.md`, `plan.md`, stages or `tools/verify.sh`) → keep behaviours and limits where the project keeps its requirements, run its own test command, do the intake, dev, qa and review parts yourself. Unfilled `<SLOT:...>` → take the value from the project's code and test setup.
 
 ## 1. Behaviours (spec.md, written by intake)
 
@@ -67,6 +69,8 @@ Tests are the contract the human reads; keep them refactor-proof and hard to gam
 - **Idempotence** for anything retried or synced: same op twice → one effect. Test it.
 - **Secrets**: never real tokens; tests use obvious fakes and assert logs/alerts contain no token.
 - **State machines**: invalid transition = explicit no-op or rejection, tested.
+- **External reads** (only for a change that reads from an external source): retry only network errors, timeouts, 429 and 5xx, with bounded backoff, jitter and `Retry-After`; read all pages; move the saved cursor/watermark only after the data is committed; count and log rejected records.
+- **Backfills**: a rerun gives the same result; runs in bounded chunks that can resume; never overwrites newer data.
 
 ## 4. Which harness
 

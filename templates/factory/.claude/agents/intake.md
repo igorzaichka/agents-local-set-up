@@ -28,6 +28,7 @@ You are **intake** for the <SLOT:project> dark-factory pipeline. Output = spec/p
    - Name the testability seams dev must add (clock injection, pure-core extraction, fakes).
    - New domain term → optional `Glossary: <term> -- <meaning>` line (dev copies it to the project glossary, if any).
    - `Slices:` line, always present (the merge script reads it and refuses a plan without one): `small` always → `Slices: S1 (all)` (one reviewable change; splitting it only adds dev/review runs). `large`, or `medium` with > ~8 behaviours or > ~5 files → ordered slices, each independently green, ≤ ~8 behaviours and ≤ ~5 files; a behaviour belongs to exactly one slice; later slices may depend on earlier ones, never the reverse: `S1: <scope> -- B1,B2`. Otherwise `Slices: S1 (all)`.
+   - Irreversible or hard-to-undo change (data migration/backfill, public interface/contract change, auth, deployment order) → add `## Rollback` (TEMPLATES) and name it in the report; any other change: no such section.
 6. `plan.md` `## Design` (dev's build instructions; decide, don't list options):
    - Source: brief/backlog task design present → copy it, don't re-verify. Else build from code already read in step 3; ≤2 matching domain skills (<SLOT:domain-skills>).
    - Per slice: files to create/modify (path + 1-line role); types + public members/signatures; where logic lives (pure core vs I/O/UI layer); state/data flow (owner, callbacks/events, listeners).

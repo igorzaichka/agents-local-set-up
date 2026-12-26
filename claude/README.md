@@ -42,7 +42,7 @@ Never copy: `.credentials.json`, `history.jsonl`, `projects/`, `sessions/`, cach
 - **Hooks** (user scope states `disableAllHooks: false`: since v2.1.353 the user value beats a project's `.claude/settings.json`, so a cloned repo should not be able to switch the guard off; not tested here):
   - `PreToolUse` Bash → `rtk hook claude` (rewrites commands to filtered `rtk <cmd>`).
   - `Notification` → three system beeps (PowerShell, Windows-only). On macOS/Linux delete the `Notification` block or replace the command (e.g. `osascript -e beep` on macOS, `printf ''` or `paplay` on Linux).
-  - `PreToolUse` / `PostToolUse` (Bash, PowerShell, Write, Edit, Read, WebFetch, Grep) → `guard.sh pre|post`;
+  - `PreToolUse` / `PostToolUse` → `guard.sh pre|post` (post also scans Read, Grep, WebFetch, WebSearch and `mcp__*` output);
     the pre hook has `onFailure: block` (v2.1.295+): guard can't start / times out → call blocked.
 - **Plugins:** marketplace `dart-flutter` (no tag for its Claude plugin, so not pinnable). Installed at project scope: `csharp-lsp`,
   `dart-flutter`, `rust-analyzer-lsp`.
@@ -53,7 +53,7 @@ Never copy: `.credentials.json`, `history.jsonl`, `projects/`, `sessions/`, cach
 
 Deterministic, Llama Guard-style regex classifier of tool calls, from the dark
 factory (`docs/dark-factory.md` section 6) with a generic taxonomy: G1 destructive
-commands, G2 push to main (also a bare `git push`, `HEAD`, `--all`, `--mirror` or `git -C`/`-c` form that reaches it), G3 secret reads (any listed reader on a credential path) and writes, G4 pipe-to-shell / upload, G5
+commands and skipped git hooks, G2 push to main (also a bare `git push`, `HEAD`, `--all`, `--mirror` or `git -C`/`-c` form that reaches it), G3 secret reads (any listed reader on a credential path) and writes, G4 pipe-to-shell / upload, G5
 destructive DB statements, G6 writes into `.git/` (no workspace-root limit), G7
 secrets in output (warn), G8 prompt injection in output (warn), G9 writes by the
 read-only pipeline stages `review` / `intake` (hook `agent_type`) outside `.speckit/`.
@@ -61,6 +61,7 @@ Pre blocks (exit 2), post warns. Internal errors: pre fails closed (blocks the c
 tripwire against agent mistakes, not a security boundary (regexes are easy to evade); the boundaries are the
 permission deny rules, the auto-mode classifier and OS sandboxes. Audit (categories only):
 `~/.claude/guard/audit.jsonl`. The user-scope guard always runs, in every project; a project that wires its own `tools/guard/guard.py` gets both checks (a cloned repo cannot switch the user guard off by shipping a no-op guard).
+G1 hook bypass: `--no-verify` (and `--no-veri`, `--no-verif`) on commit, merge, pull, rebase, am and push; `commit -n` / `am -n`, also combined (`-anm`); `core.hooksPath` set by `-c`, `--config-env`, `git config` or `GIT_CONFIG_*`; `PRE_COMMIT_ALLOW_NO_CONFIG`; and `SKIP=` only when it names a secret scanner (`hook_bypass.skip_hooks` in `taxonomy.json`), because skipping another hook is a normal pre-commit feature. To bypass on purpose, run the command yourself with the `!` prefix. Scripts that use `--no-verify` internally (`merge-worktree.sh`, `runner_merge.sh`) keep working: the guard sees only the outer command. Not seen: git aliases, `eval`, `cmd /c`, `pwsh -c`, wrappers such as `timeout` or `uv run`, `rebase -x` bodies, variables that expand to a flag, and edits to `.git/config` or the hook files by other tools.
 Re-copy `guard.py` / `scan_secrets.py` / `secret-rules.json` from the factory
 when they change; `taxonomy.json` here is the generic variant. Test:
 `tests/test_guard_global.py`, `tests/test_guard_commands.py`.
